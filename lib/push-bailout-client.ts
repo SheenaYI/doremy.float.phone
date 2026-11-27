@@ -135,6 +135,15 @@ function bailoutEnabled(): boolean {
         && (isPersonalPushCloudActive() || isShellEnvironment());
 }
 
+function buildCausalSnapshot(sessionId: string): { lastUserMessageId: string; lastUserMessageAt: string } | null {
+    const messages = loadChatMessages(sessionId);
+    const lastUser = [...messages].reverse().find(message =>
+        message.role === "user" && message.status !== "failed" && !message.isRetracted,
+    );
+    return lastUser ? { lastUserMessageId: lastUser.id, lastUserMessageAt: lastUser.createdAt } : null;
+}
+
+
 function resolveTimedWakeElapsedMinutes(schedule: TimedWakeSchedule, history: ChatMessage[]): number {
     if (schedule.source === "user") {
         const lastUser = [...history].reverse().find(message => message.role === "user");
@@ -180,6 +189,7 @@ export async function armReplyBailout(params: {
 
     const triggerKey = `reply:${params.sessionId}`;
     const armAt = new Date().toISOString();
+    const causalSnapshot = buildCausalSnapshot(params.sessionId);
     const response = await pushJobsFetch({
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -204,6 +214,7 @@ export async function armReplyBailout(params: {
                     appId: "chat",
                     appTags: ["chat", "text"],
                     armAt,
+                    ...(causalSnapshot ? { snapshotLastUserMessageId: causalSnapshot.lastUserMessageId, snapshotLastUserMessageAt: causalSnapshot.lastUserMessageAt } : {}),
                     ...(params.replyAfter?.localMessageId
                         ? {
                             replyAfterLocalMessageId: params.replyAfter.localMessageId,
@@ -313,6 +324,7 @@ export async function armFollowUpBailout(
         // 人明明在电话里聊着（用户实报）。通话本身就是最强的「在场」信号。
         if (isCallActiveForSession(sessionId)) return;
         const latestMessages = loadChatMessages(sessionId);
+        const causalSnapshot = buildCausalSnapshot(sessionId);
         const count = prevCount + 1;
         const messagesWithHint = buildFollowUpSilenceMessages(session, latestMessages, fireAt);
 
@@ -361,6 +373,7 @@ export async function armFollowUpBailout(
                         appId: "chat",
                         appTags: ["chat", "text", "followup"],
                         followUpCount: count,
+                        ...(causalSnapshot ? { snapshotLastUserMessageId: causalSnapshot.lastUserMessageId, snapshotLastUserMessageAt: causalSnapshot.lastUserMessageAt } : {}),
                     },
                 },
             }),

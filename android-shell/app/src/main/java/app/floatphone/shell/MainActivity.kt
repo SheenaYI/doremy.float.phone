@@ -73,6 +73,8 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
 
     companion object {
+        @Volatile var isForeground: Boolean = false
+            private set
         val SITE_URL: String = BuildConfig.SITE_URL
         val VERSION: String = BuildConfig.VERSION_NAME
         /** 来电接听等场景的站内深链（必须以 SITE_URL 开头，否则忽略） */
@@ -1479,6 +1481,7 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
      * 由系统直接给，不受 JS 是否还在跑影响。
      */
     override fun onStop() {
+        isForeground = false
         super.onStop()
         if (!recoveryBoot) {
             runCatching { CallOverlayService.onHostBackground() }
@@ -1488,6 +1491,7 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
 
     override fun onStart() {
         super.onStart()
+        isForeground = true
         if (!recoveryBoot) {
             runCatching { CallOverlayService.onHostForeground() }
             runCatching { CheckInService.onHostForeground() }
@@ -1724,6 +1728,14 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
             NativeRealityBridge.recentLog(this@MainActivity)
 
         /** 原生无障碍服务是否支持独立后台停留计时（供网页避免重复触发）。 */
+        @JavascriptInterface
+        fun getPendingNativeRealityBridgeMessages(): String =
+            if (isTrustedShellPage()) NativeRealityBridge.pendingChatMessages(this@MainActivity) else "[]"
+
+        @JavascriptInterface
+        fun acknowledgeNativeRealityBridgeMessages(idsJson: String): Boolean =
+            isTrustedShellPage() && NativeRealityBridge.acknowledgeChatMessages(this@MainActivity, idsJson)
+
         @JavascriptInterface
         fun supportsBackgroundDwellTracking(): Boolean = true
 

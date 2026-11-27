@@ -5,6 +5,7 @@ import {
 } from "./cloud-backup/config";
 import { kvGet, kvRemove, kvSet, registerKvMigration } from "./kv-db";
 import { isShellEnvironment } from "./shell-detect";
+import { cloudBreakerPaused, noteCloudFailure, noteCloudSuccess } from "./cloud-circuit-breaker";
 
 const PERSONAL_PUSH_STATE_KEY = "personal_push_cloud_state_v1";
 // 与 push-client 的账号订阅门控同一键；部署完成到独立订阅写入前必须保持关闭，
@@ -138,11 +139,27 @@ export function pushJobsFetch(init: RequestInit): Promise<Response> {
   // 站点接口用的是同一个账号 id，与壳订阅天然一致：任务落库 user_id=local_user，
   // 与壳订阅同库同键，push-generate 按 job.user_id 查订阅、发频道全都正确
   // （自部署下站点与个人云共用同一个 Supabase 项目，cron 会照常捞取）。
-  if (isShellEnvironment()) {
-    return fetch("/api/push/jobs", { ...init, credentials: "include" });
+  // Cancellation must remain available even while automatic submissions are paused.
+  const cancelling = (init.method || "GET").toUpperCase() === "DELETE";
+  if (!cancelling && cloudBreakerPaused("push")) {
+    return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "云端连续失败已暂停自动重试，请在故障诊断中恢复" }), {
+      status: 503, headers: { "Content-Type": "application/json" },
+    }));
   }
-  if (isPersonalPushCloudActive()) return personalPushFetch("jobs", init);
-  return fetch("/api/push/jobs", { ...init, credentials: "include" });
+  const run = () => {
+    if (isShellEnvironment()) return fetch("/api/push/jobs", { ...init, credentials: "include" });
+    if (isPersonalPushCloudActive()) return personalPushFetch("jobs", init);
+    return fetch("/api/push/jobs", { ...init, credentials: "include" });
+  };
+  if (cancelling) return run();
+  return run().then(res => {
+    if (res.ok) noteCloudSuccess("push");
+    else noteCloudFailure("push", "HTTP " + res.status);
+    return res;
+  }, error => {
+    noteCloudFailure("push", error instanceof Error ? error.message : String(error));
+    throw error;
+  });
 }
 
 function wait(ms: number): Promise<void> {
@@ -186,6 +203,7 @@ async function waitForPersonalPushHealth(
       && data?.ok === true
       && Number(data.schemaVersion) >= PERSONAL_PUSH_SCHEMA_VERSION
       && data.capabilities?.includes("screen-chat-continuous")
+      && data.capabilities?.includes("bridge-rule-workers")
     ) return { ready: true };
     if (health?.ok && data?.ok === true) {
       lastError = "个人云版本较旧，请重新部署后再启用屏幕速聊。";
@@ -239,7 +257,8 @@ export async function connectPersonalPushCloud(): Promise<PersonalPushConnectOut
 
   const reported = Number(data.schemaVersion);
   const upToDate = reported >= PERSONAL_PUSH_SCHEMA_VERSION
-    && Boolean(data.capabilities?.includes("screen-chat-continuous"));
+    && Boolean(data.capabilities?.includes("screen-chat-continuous"))
+    && Boolean(data.capabilities?.includes("bridge-rule-workers"));
   savePersonalPushState({
     enabled: true,
     projectRef,
@@ -254,7 +273,7 @@ export async function connectPersonalPushCloud(): Promise<PersonalPushConnectOut
   });
   return {
     status: "connected",
-    note: upToDate ? undefined : "云函数版本较旧：基础离线推送可用，屏幕速聊等新能力需重新部署升级（云端数据不受影响）。",
+    note: upToDate ? undefined : "云函数版本较旧：基础离线推送可用，屏幕速聊、现实桥规则独立执行和通知回执需重新部署升级（云端数据不受影响）。",
   };
 }
 

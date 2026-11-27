@@ -56,6 +56,8 @@ const SYNC_HASH_KV = "push_bridge_sync_hash_v1";
 const SITE_EMAIL_RELAY_KV = "push_bridge_site_email_relay_v1";
 let syncing = false;
 let debounceTimer: number | null = null;
+let lastSiteRelayAttempt = 0;
+let lastSiteRelayFingerprint = "";
 
 function ensureSessionFor(characterId: string) {
     if (!loadChatContacts().some(contact => contact.characterId === characterId)) {
@@ -69,7 +71,9 @@ function toServerRule(rule: BridgeRule): (ServerBridgeRule & { actions: BridgeRu
     let chatMeta: ServerBridgeRule["chat"];
     if (chat?.characterId) {
         const session = ensureSessionFor(chat.characterId);
-        const characterName = loadCharacters().find(c => c.id === chat.characterId)?.name ?? "小手机";
+        const character = loadCharacters().find(c => c.id === chat.characterId);
+        const characterName = character?.name ?? "小手机";
+        const avatar = character?.avatar?.trim();
         chatMeta = {
             characterId: chat.characterId,
             sessionId: session.id,
@@ -77,6 +81,7 @@ function toServerRule(rule: BridgeRule): (ServerBridgeRule & { actions: BridgeRu
             historyRole: chat.historyRole,
             requestReply: chat.requestReply === true,
             characterName,
+            ...(avatar && avatar.length <= 120_000 ? { avatar } : {}),
         };
     }
     // 出站快捷动作：把本机配置解析成服务端可直接执行的快照（仅推送模式）
@@ -100,8 +105,12 @@ function toServerRule(rule: BridgeRule): (ServerBridgeRule & { actions: BridgeRu
         id: rule.id,
         name: rule.name,
         matchType: rule.matchType,
+        payloadFilter: rule.payloadFilter,
         cooldownMinutes: rule.cooldownMinutes,
+        ...(rule.schedule ? { schedule: rule.schedule, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } : {}),
+        createdAt: rule.createdAt,
         process: { mode: rule.process?.mode ?? "raw", template: rule.process?.template },
+        offlineReplies: (rule.offlineReplies ?? []).map(line => String(line ?? "").trim()).filter(Boolean),
         chat: chatMeta,
         notify: rule.actions?.notify === true,
         shortcut: shortcutMeta,
@@ -146,11 +155,12 @@ async function buildRuleSnapshot(rule: BridgeRule): Promise<Record<string, unkno
             const auxConfig = resolveAuxiliaryApiConfig("memorySummaryApiConfigId") ?? loadApiConfigs()[0];
             if (auxConfig) {
                 const promptWithSentinel = rule.process.prompt
+                    .replace(/\{signal\}/g, "__REALITY_BRIDGE_SIGNAL__")
                     .replace(/\{payload\}/g, BRIDGE_EVENT_SENTINEL)
                     .replace(/\{type\}/g, rule.matchType === "*" ? "数据" : rule.matchType);
                 const processReq = buildProviderRequest(auxConfig, null, [
                     { role: "system", content: "你是「现实桥」的数据加工器。按用户指令处理数据，只输出处理结果本身，不要解释。" },
-                    { role: "user", content: `${promptWithSentinel}\n\n数据内容：${BRIDGE_EVENT_SENTINEL}` },
+                    { role: "user", content: /\{payload\}|\{signal\}/.test(rule.process.prompt) ? promptWithSentinel : `${promptWithSentinel}\n\n数据内容：${BRIDGE_EVENT_SENTINEL}` },
                 ]);
                 processRequest = {
                     url: processReq.url,
@@ -383,13 +393,29 @@ async function runSync(): Promise<void> {
         const { config: cloudConfig, ready } = bridgeConnection();
         const usePersonal = isPersonalPushCloudActive();
         const screenCloudReady = isPersonalScreenChatCloudReady();
-        if ((!settings.enabled && !screenSettings.enabled) || !ready) return;
+        const hasScheduledRules = loadBridgeRules().some(rule => rule.enabled && Boolean(rule.schedule));
+        if ((!settings.enabled && !screenSettings.enabled && !hasScheduledRules) || !ready) return;
         // 自部署站点没有共享回传身份，但配置好个人云后应完整支持规则和屏幕速聊。
         if (isSelfHostedModeEnabled() && !usePersonal) return;
         // 屏幕速聊不依赖推送订阅（快捷指令直连 screen-chat 函数），启用时照常同步快照
         if (!screenSettings.enabled && !(await hasAccountPushSubscription())) return;
 
-        const rules = settings.enabled ? loadBridgeRules().filter(rule => rule.enabled) : [];
+        // 原生无障碍服务不能读取 WebView 的 IndexedDB 配置。
+        // 即使规则指纹没有变化，也要确保站点侧保存了加密的个人云中继配置。
+        const relayFingerprint = hashString(cloudConfig.url + "\n" + cloudConfig.key);
+        if (usePersonal && (relayFingerprint !== lastSiteRelayFingerprint || Date.now() - lastSiteRelayAttempt > 10 * 60_000)) {
+            lastSiteRelayFingerprint = relayFingerprint;
+            lastSiteRelayAttempt = Date.now();
+            await fetch("/api/push/bridge-config", {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ cloudConfig: { url: cloudConfig.url, key: cloudConfig.key } }),
+            }).catch(() => null);
+        }
+
+        // The signal-intake switch must not disable independent scheduled rules.
+        const rules = loadBridgeRules().filter(rule => rule.enabled && (settings.enabled || Boolean(rule.schedule)));
         const serverRules = rules.map(toServerRule).filter(Boolean);
         const ruleRuns = getBridgeRuleRunsMap();
 

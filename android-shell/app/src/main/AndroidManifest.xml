@@ -141,6 +141,8 @@
             android:name=".CallActionReceiver"
             android:exported="false" />
 
+        <receiver android:name=".PushWatchdogReceiver" android:exported="false" />
+
         <service
             android:name=".PushService"
             android:exported="false"
