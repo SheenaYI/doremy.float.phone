@@ -1,5 +1,12 @@
-import { DATA_MODULES } from "./data-management/modules";
+import { DATA_MODULES as BACKUP_DATA_MODULES } from "./data-management/modules";
 import type { DataModuleDefinition, IndexedDbSource, KvSource, LocalStorageSource } from "./data-management/types";
+
+// Full user backups include all private notebooks. Generic character file tools
+// must still go through memo's owner/share ACL instead of exposing the raw DB.
+const DATA_MODULES = BACKUP_DATA_MODULES.map(module => ({
+    ...module,
+    sources: module.sources.filter(source => source.type !== "indexeddb" || source.dbName !== "floatphone-memo-archive-v1"),
+}));
 
 export type LocalDataListInput = {
     path?: string;
@@ -114,6 +121,7 @@ function matchesKey(key: string, source: {
     excludeKeys?: string[];
     excludePrefixes?: string[];
 }): boolean {
+    if (key.startsWith("memo-archive-")) return false;
     if (source.excludeKeys?.includes(key)) return false;
     if (source.excludePrefixes?.some(prefix => key.startsWith(prefix))) return false;
     if (source.includeAll) return true;

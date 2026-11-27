@@ -17,8 +17,10 @@ export type CloudBackupConfig = {
   intervalHours: number;
   /** How many healthy backups to keep (rolling). */
   keepCount: number;
-  /** Strip images/multimedia from backups (local + cloud) to keep them small. */
+  /** Trim media, retaining character, sticker/theme and creative resources. */
   excludeMedia: boolean;
+  /** Backup bucket ceiling; leaves headroom on a 1 GB plan. Other buckets are separate. */
+  maxStorageMiB?: number;
   /** Project provisioned by AI Phone. Old/manual configs deliberately have no marker. */
   managedProjectRef?: string;
   /** Organization selected by the user when the managed project was created. */
@@ -32,6 +34,7 @@ export const DEFAULT_CLOUD_BACKUP_CONFIG: CloudBackupConfig = {
   intervalHours: 6,
   keepCount: 3,
   excludeMedia: true,
+  maxStorageMiB: 800,
 };
 
 /** Strip trailing slashes; tolerate a pasted URL with or without protocol. */
@@ -53,6 +56,7 @@ export function loadCloudBackupConfig(): CloudBackupConfig {
       intervalHours: clampInterval(parsed.intervalHours),
       keepCount: clampKeepCount(parsed.keepCount),
       excludeMedia: parsed.excludeMedia !== false,
+      maxStorageMiB: clampStorageMiB(parsed.maxStorageMiB),
       managedProjectRef: typeof parsed.managedProjectRef === "string" ? parsed.managedProjectRef : undefined,
       managedOrganizationSlug: typeof parsed.managedOrganizationSlug === "string" ? parsed.managedOrganizationSlug : undefined,
     };
@@ -69,7 +73,13 @@ export function saveCloudBackupConfig(config: CloudBackupConfig): void {
     intervalHours: clampInterval(config.intervalHours),
     keepCount: clampKeepCount(config.keepCount),
     excludeMedia: config.excludeMedia !== false,
+    maxStorageMiB: clampStorageMiB(config.maxStorageMiB),
   }));
+}
+
+function clampStorageMiB(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 100 ? Math.min(102400, Math.round(n)) : 800;
 }
 
 export function isCloudBackupConfigured(config: CloudBackupConfig): boolean {

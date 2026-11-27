@@ -151,7 +151,7 @@ export async function inspectData(): Promise<DataSnapshot> {
 }
 
 export type BackupOptions = {
-  /** Strip embedded images/audio/video (keeps text/config/structure + avatars). */
+  /** Trim media outside character, desktop/theme and creative resource modules. */
   excludeMedia?: boolean;
   /** Keep only recent dynamic images; avatars and desktop/theme assets stay complete. */
   dynamicImageDays?: 3 | 7;
@@ -169,8 +169,10 @@ const CLOUD_CREDENTIAL_MODULE: DataModuleId = "settings";
 /** 文件名里的序号远离正常数据源的下标，导入时与它们互不冲突 */
 const CLOUD_CREDENTIAL_SOURCE_INDEX = 900;
 
-// Modules whose media is kept even in "exclude media" mode (avatars are identity).
-const MEDIA_KEEP_MODULE_IDS = new Set<DataModuleId>(["characters"]);
+// Stickers and VN/dwelling images may live in the shared theme asset database.
+// Preserve both the resource metadata and its backing asset library; keeping
+// only the creative records would restore dangling image IDs.
+const MEDIA_KEEP_MODULE_IDS = new Set<DataModuleId>(["characters", "desktop", "creative"]);
 
 const MEDIA_DATAURL_RE = /^data:(?:image|audio|video|application\/octet-stream)/i;
 const MEDIA_MIN_BYTES = 2048;

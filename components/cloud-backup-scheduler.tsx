@@ -44,7 +44,7 @@ export function CloudBackupScheduler() {
         backupRunning = true;
         try {
           // Do not override the user's media policy: false means full media backup,
-          // true means back up structured data while excluding large media blobs.
+          // true trims media except the protected character/theme/creative resources.
           await runCloudBackup(config, { excludeMedia: config.excludeMedia });
         } catch {
           /* surfaced in the data page status on next open */

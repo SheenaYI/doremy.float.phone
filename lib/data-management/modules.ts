@@ -309,6 +309,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "ai_phone_custom_app_timeline_v1:",
         ],
       },
+      { type: "indexeddb", dbName: "floatphone-memo-archive-v1", label: "备忘录档案" },
     ],
   },
   {

@@ -171,7 +171,7 @@ export async function removeObject(config: CloudBackupConfig, path: string): Pro
   });
 }
 
-export type StorageObject = { name: string; size: number; updatedAt?: string };
+export type StorageObject = { name: string; size: number; updatedAt?: string; isFolder?: boolean };
 
 /** List objects under a prefix (e.g. "manifests/"). sort 缺省按名字升序（老行为）；
  *  对象可能超过 limit 的调用方要自己选对排序，否则最新的对象会被截断在窗口外。 */
@@ -191,12 +191,37 @@ export async function listObjects(
     cache: "no-store",
   }, CONTROL_TIMEOUT_MS, "列举"));
   if (!res.ok) throw new Error(await describeError(res));
-  const rows = (await res.json().catch(() => [])) as Array<Record<string, unknown>>;
-  return (Array.isArray(rows) ? rows : []).map(row => ({
+  const rows = await res.json() as Array<Record<string, unknown>>;
+  if (!Array.isArray(rows)) throw new Error("云端文件列表格式异常，已停止备份与清理。");
+  return rows.map(row => ({
     name: String(row.name ?? ""),
     size: Number((row.metadata as Record<string, unknown> | undefined)?.size ?? 0),
     updatedAt: typeof row.updated_at === "string" ? row.updated_at : undefined,
+    isFolder: row.id === null && row.metadata === null,
   })).filter(item => item.name);
+}
+
+/** Read every page before returning: partial listings must never drive GC or quotas. */
+export async function listAllObjects(config: CloudBackupConfig, prefix: string): Promise<StorageObject[]> {
+  const pageSize = 200;
+  const objects: StorageObject[] = [];
+  for (let page = 0; page < 1000; page += 1) {
+    const rows = await listObjects(config, prefix, pageSize, undefined, page * pageSize);
+    objects.push(...rows);
+    if (rows.length < pageSize) return objects;
+  }
+  throw new Error("云端文件过多，未能完整读取列表，已停止备份与清理。");
+}
+
+export async function listStorageTree(config: CloudBackupConfig, prefix = "", depth = 0): Promise<Array<StorageObject & { path: string }>> {
+  if (depth > 16) throw new Error("云端目录层级异常，已停止备份与清理。");
+  const result: Array<StorageObject & { path: string }> = [];
+  for (const item of await listAllObjects(config, prefix)) {
+    const path = `${prefix}${item.name}`;
+    if (item.isFolder) result.push(...await listStorageTree(config, `${path}/`, depth + 1));
+    else result.push({ ...item, path });
+  }
+  return result;
 }
 
 /**

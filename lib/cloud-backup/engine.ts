@@ -5,7 +5,8 @@ import type { DataModuleId, ModulePayload } from "../data-management/types";
 import { kvGet, kvSet, registerKvMigration } from "../kv-db";
 import { sha256BlobHex, sha256TextHex } from "../sha256-stream";
 import type { CloudBackupConfig } from "./config";
-import { ensureBucket, getObject, listObjects, putObject, removeObject } from "./storage-client";
+import { createBackupWriter } from "./storage-budget";
+import { ensureBucket, getObject, listAllObjects, listStorageTree, removeObject } from "./storage-client";
 
 /**
  * Source-level incremental cloud backup.
@@ -84,6 +85,8 @@ export type CloudBackupManifest = {
   totalRecords: number;
   combinedHash: string; // hash of all module hashes → cheap change detection
   anomaly?: boolean;
+  /** Intentional media trimming must not be mistaken for missing text/records. */
+  mediaExcluded?: boolean;
   modules: CloudBackupManifestModule[];
   media?: CloudBackupManifestMedia[];
 };
@@ -167,7 +170,7 @@ async function listExistingMedia(config: CloudBackupConfig, healthy?: CloudBacku
     }
   }
 
-  const listed = await listObjects(config, "media/", 2000).catch(() => []);
+  const listed = await listAllObjects(config, "media/");
   for (const object of listed) {
     const name = object.name;
     const legacy = /^([a-f0-9]{64})\.bin$/i.exec(name);
@@ -186,6 +189,7 @@ async function uploadMediaObject(
   config: CloudBackupConfig,
   ref: string,
   blob: Blob,
+  write: Awaited<ReturnType<typeof createBackupWriter>>,
   onChunk?: (index: number, total: number) => void,
 ): Promise<string[]> {
   const slices = sliceBlob(blob, MAX_OBJECT_BYTES);
@@ -193,7 +197,7 @@ async function uploadMediaObject(
   for (let index = 0; index < slices.length; index += 1) {
     onChunk?.(index, slices.length);
     const path = slices.length === 1 ? legacyMediaPath(ref) : mediaPartPath(ref, index);
-    await putObject(config, path, slices[index], "application/octet-stream");
+    await write(path, slices[index], "application/octet-stream");
     paths.push(path);
   }
   return paths;
@@ -206,7 +210,7 @@ function manifestNameToCreatedAt(name: string): string {
 }
 
 export async function listCloudManifests(config: CloudBackupConfig): Promise<{ name: string; quarantine: boolean }[]> {
-  const objects = await listObjects(config, "manifests/", 200);
+  const objects = await listAllObjects(config, "manifests/");
   return objects
     .map((o) => ({ name: `manifests/${o.name}`, quarantine: o.name.startsWith("quarantine-") }))
     .filter((m) => m.name.endsWith(".json"))
@@ -396,6 +400,10 @@ async function runCloudBackupInternal(
 ): Promise<CloudBackupRunResult> {
   const onProgress = options.onProgress ?? (() => {});
   await ensureBucket(config);
+  // Sweep only expired orphans, protecting EVERY committed manifest (including
+  // quarantines). This also frees abandoned uploads when the bucket is near full.
+  await sweepUnreferencedObjects(config, (await listCloudManifests(config)).map(item => item.name));
+  const write = await createBackupWriter(config);
 
   // Streaming build: handle ONE module at a time (read → stringify → hash →
   // compress → upload → release). Holding every module's objects + JSON strings
@@ -443,7 +451,7 @@ async function runCloudBackupInternal(
       onProgress({ percent: spanStart, detail: `读取 ${label} · ${sourceLabel}…` });
 
       const collector = createMediaCollector();
-      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia }, collector);
+      const built = await buildSingleSourcePayload(dataModule, sourceIndex, { excludeMedia: options.excludeMedia ?? config.excludeMedia }, collector);
       if (built.warnings.length > 0) throw new Error(built.warnings.join("；"));
       let json: string | null = JSON.stringify(built.payload);
       built.payload = null as unknown as typeof built.payload;
@@ -462,7 +470,7 @@ async function runCloudBackupInternal(
         for (let k = 0; k < slices.length; k += 1) {
           onProgress({ percent: spanStart + span * (0.4 + 0.5 * (k / slices.length)), detail: `上传 ${label} · ${sourceLabel} · 分片 ${k + 1}/${slices.length}` });
           const object = `modules/${dataModule.id}/${hash}.${k}.gz`;
-          await putObject(config, object, slices[k], "application/gzip");
+          await write(object, slices[k], "application/gzip");
           parts.push(object);
         }
         uploadedModuleIds.add(dataModule.id);
@@ -477,7 +485,7 @@ async function runCloudBackupInternal(
         const blob = collector.media.get(ref)!;
         let mediaParts = existingMedia.get(ref);
         if (!mediaParts || mediaParts.length === 0) {
-          mediaParts = await uploadMediaObject(config, ref, blob, (chunkIndex, chunkTotal) => {
+          mediaParts = await uploadMediaObject(config, ref, blob, write, (chunkIndex, chunkTotal) => {
             onProgress({
               percent: spanStart + span * 0.92,
               detail: chunkTotal > 1
@@ -520,6 +528,9 @@ async function runCloudBackupInternal(
   // (With streaming, unchanged modules were already reused from the cloud — no
   // uploads happened — so skipping here leaves no orphan objects.)
   if (!options.force && state.lastCombinedHash && state.lastCombinedHash === combinedHash && uploadedModuleIds.size === 0) {
+    if (state.lastManifestName && !state.lastManifestName.includes("quarantine-")) {
+      await rotateAndGc(config, config.keepCount, state.lastManifestName).catch(error => console.warn("[CloudBackup] skipped-run cleanup failed:", error));
+    }
     saveCloudBackupState({ ...state, lastAttemptAt: new Date().toISOString(), lastResult: "skipped", lastError: undefined });
     return { status: "skipped", uploadedModules: 0, totalBytes, totalRecords, manifestName: state.lastManifestName ?? "" };
   }
@@ -527,7 +538,9 @@ async function runCloudBackupInternal(
   // Anomaly check vs the last HEALTHY backup (prefer cloud truth, fall back to local).
   const baseBytes = healthy?.totalBytes ?? state.healthyBytes ?? 0;
   const baseRecords = healthy?.totalRecords ?? state.healthyRecords ?? 0;
-  const anomaly = (baseBytes > 0 && totalBytes < baseBytes * ANOMALY_BYTES_RATIO)
+  const mediaExcluded = options.excludeMedia ?? config.excludeMedia;
+  const mediaPolicyChanged = Boolean(healthy) && Boolean(healthy?.mediaExcluded) !== mediaExcluded;
+  const anomaly = (!mediaPolicyChanged && baseBytes > 0 && totalBytes < baseBytes * ANOMALY_BYTES_RATIO)
     || (baseRecords > 0 && totalRecords < baseRecords * ANOMALY_RECORDS_RATIO);
 
   // 5. Write the manifest (commit point). Anomalous backups go to quarantine and
@@ -544,11 +557,12 @@ async function runCloudBackupInternal(
     totalRecords,
     combinedHash,
     anomaly: anomaly || undefined,
+    mediaExcluded,
     modules: manifestModules,
     media: Array.from(manifestMedia.values()),
   };
   const manifestName = anomaly ? `manifests/quarantine-${stamp}.json` : `manifests/${stamp}.json`;
-  await putObject(config, manifestName, JSON.stringify(manifest), "application/json");
+  await write(manifestName, JSON.stringify(manifest), "application/json");
 
   // 6. Rotation + GC only when this backup is healthy.
   if (!anomaly) {
@@ -593,79 +607,60 @@ async function rotateAndGc(config: CloudBackupConfig, keep: number, justWritten:
   const retainedNames = new Set(retained.map((m) => m.name));
   retainedNames.add(justWritten);
 
-  // First prove that every retained manifest is readable and collect all of its
-  // references. Never delete an older manifest before that proof: a transient
-  // read failure must not turn rotation into data loss.
-  const referenced = new Set<string>();
-  const referencedMediaPaths = new Set<string>();
-  for (const name of retainedNames) {
-    const manifest = await loadManifest(config, name).catch(() => null);
-    if (!manifest) return;
-    const mediaByRef = new Map((manifest.media ?? []).map((item) => [item.ref, item.parts ?? []] as const));
-    for (const media of manifest.media ?? []) {
-      (media.parts ?? []).forEach((path) => referencedMediaPaths.add(path));
-    }
-    manifest.modules.forEach((mod) => {
-      (mod.parts ?? []).forEach((path) => referenced.add(path));
-      (mod.sources ?? []).forEach((source) => {
-        (source.parts ?? []).forEach((path) => referenced.add(path));
-      });
-      (mod.mediaRefs ?? []).forEach((ref) => {
-        if (mediaByRef.has(ref)) return;
-        referencedMediaPaths.add(legacyMediaPath(ref));
-      });
-    });
-  }
-  if (referenced.size === 0) return; // safety: never GC if we couldn't read references
-
-  // The retained set is now known-good. Delete manifests we no longer keep
-  // (older healthy + every quarantine) before sweeping their orphaned objects.
+  // Do not remove anything until all retained references are readable.
+  if (!await readBackupReferences(config, [...retainedNames])) return;
+  // Delete old manifests before sweeping; if any deletion fails, abort so its
+  // still-present backup remains fully restorable.
   for (const m of all) {
-    if (!retainedNames.has(m.name)) {
-      await removeObject(config, m.name).catch(() => undefined);
+    if (!retainedNames.has(m.name)) await removeObject(config, m.name);
+  }
+  // Re-list to protect manifests committed by another device during rotation.
+  await sweepUnreferencedObjects(config, (await listCloudManifests(config)).map(item => item.name));
+}
+
+async function readBackupReferences(config: CloudBackupConfig, names: string[]): Promise<Set<string> | null> {
+  if (names.length === 0) return null;
+  const referenced = new Set<string>();
+  for (const name of names) {
+    const manifest = await loadManifest(config, name);
+    if (!manifest) return null;
+    const mediaByRef = new Map((manifest.media ?? []).map(item => [item.ref, item.parts ?? []] as const));
+    for (const media of manifest.media ?? []) {
+      (media.parts ?? []).forEach(path => referenced.add(path));
+    }
+    for (const mod of manifest.modules) {
+      (mod.parts ?? []).forEach(path => referenced.add(path));
+      for (const source of mod.sources ?? []) (source.parts ?? []).forEach(path => referenced.add(path));
+      for (const ref of [...mod.mediaRefs ?? [], ...(mod.sources ?? []).flatMap(source => source.mediaRefs ?? [])]) {
+        if (!mediaByRef.has(ref)) referenced.add(legacyMediaPath(ref));
+      }
     }
   }
+  return referenced.size > 0 ? referenced : null;
+}
 
-  // Delete module objects nobody references anymore.
-  const moduleObjects = await listObjectsRecursive(config, "modules/");
-  for (const object of moduleObjects) {
+async function sweepUnreferencedObjects(config: CloudBackupConfig, names: string[]): Promise<void> {
+  const referenced = await readBackupReferences(config, names);
+  if (!referenced) return;
+  const objects = [
+    ...await listStorageTree(config, "modules/"),
+    ...await listStorageTree(config, "media/"),
+  ];
+  // A failed/truncated listing above aborts before the first deletion. Recheck
+  // manifests after listing: another device may have committed during the scan.
+  const current = (await listCloudManifests(config)).map(item => item.name).sort();
+  if (current.join("\n") !== [...names].sort().join("\n")) return;
+  for (const object of objects) {
     if (!referenced.has(object.path) && isPastGcGrace(object.updatedAt)) {
-      await removeObject(config, object.path).catch(() => undefined);
-    }
-  }
-
-  // Delete orphaned media — only when references were read in full and the listing
-  // isn't truncated (deleting a user's image by mistake is unacceptable).
-  const MEDIA_LIST_LIMIT = 2000;
-  const mediaObjects = await listObjects(config, "media/", MEDIA_LIST_LIMIT).catch(() => []);
-  if (mediaObjects.length >= MEDIA_LIST_LIMIT) return; // truncated → skip to stay safe
-  for (const o of mediaObjects) {
-    const path = `media/${o.name}`;
-    if (!referencedMediaPaths.has(path) && isPastGcGrace(o.updatedAt)) {
-      await removeObject(config, `media/${o.name}`).catch(() => undefined);
+      await removeObject(config, object.path);
     }
   }
 }
 
-/** modules/ is nested (modules/<id>/<hash>.json.gz); list one level of folders then their files. */
 function isPastGcGrace(updatedAt?: string): boolean {
-  if (!updatedAt) return false; // unknown age: keep it
+  if (!updatedAt) return false;
   const updated = Date.parse(updatedAt);
   return Number.isFinite(updated) && Date.now() - updated >= GC_GRACE_MS;
-}
-
-async function listObjectsRecursive(config: CloudBackupConfig, prefix: string): Promise<Array<{ path: string; updatedAt?: string }>> {
-  const top = await listObjects(config, prefix, 500);
-  const out: Array<{ path: string; updatedAt?: string }> = [];
-  for (const entry of top) {
-    if (entry.name.endsWith("/") || entry.size === 0) {
-      const inner = await listObjects(config, `${prefix}${entry.name.replace(/\/$/, "")}/`, 500);
-      for (const f of inner) out.push({ path: `${prefix}${entry.name.replace(/\/$/, "")}/${f.name}`, updatedAt: f.updatedAt });
-    } else {
-      out.push({ path: `${prefix}${entry.name}`, updatedAt: entry.updatedAt });
-    }
-  }
-  return out;
 }
 
 /** Restore: download a manifest's module objects and import them back. */

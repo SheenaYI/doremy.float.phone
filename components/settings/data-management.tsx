@@ -390,8 +390,8 @@ export function DataManagement({ onNotice }: DataManagementProps) {
     setCloudBackingUp(true);
     try {
       saveCloudBackupConfig(cloudConfig);
-      // Cloud uploads are chunked → large media is fine; always back up in full (incl. images).
-      const result = await runCloudBackup(cloudConfig, { force: true, excludeMedia: false, onProgress: setCloudProgress });
+      // Manual and scheduled backups must obey the same media policy.
+      const result = await runCloudBackup(cloudConfig, { force: true, excludeMedia: cloudConfig.excludeMedia, onProgress: setCloudProgress });
       setCloudState(loadCloudBackupState());
       if (result.status === "anomaly") {
         onNotice?.("数据明显变小，已存为待复核备份并保留之前的备份。");
@@ -526,7 +526,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
       includeCloudCredentials: true,
     });
     const note = manifest.mediaExcluded
-      ? "（不含图片/多媒体）"
+      ? "（已精简媒体，保留创作与主题素材）"
       : manifest.dynamicImageDays
         ? `（动态图片仅最近${manifest.dynamicImageDays}天，头像与主题资源完整）`
         : "";
@@ -848,8 +848,8 @@ export function DataManagement({ onNotice }: DataManagementProps) {
         <div className="menu-group">
           <div className="menu-item data-readonly-item">
             <div className="menu-label-group">
-              <span className="menu-label">本地导出·不含图片/多媒体</span>
-              <span className="menu-desc">仅【本地导出备份文件】生效：去掉壁纸、聊天图、朋友圈图等大文件（保留角色头像），文件更小、导出不卡。云端备份已支持分片上传，会完整备份图片，不受此开关影响。</span>
+              <span className="menu-label">精简备份中的媒体</span>
+              <span className="menu-desc">同时用于本地导出、手动和自动云备份。保留角色头像、表情包、栖所和漫卷资源及共用主题素材，其余模块精简图片/多媒体。关闭则包含全部媒体；不会删除本机资源。</span>
             </div>
             <span className="menu-right">
               <Toggle checked={cloudConfig.excludeMedia} onChange={(checked) => updateCloud({ excludeMedia: checked })} />
@@ -1019,7 +1019,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             </span>
           </div>
 
-          <div className="data-cloud-options">
+          <div className="data-cloud-options" style={{ flexWrap: "wrap" }}>
             <label className="data-cloud-field">
               <span className="menu-desc ml-1">备份间隔</span>
               <Select
@@ -1045,7 +1045,16 @@ export function DataManagement({ onNotice }: DataManagementProps) {
                 <option value="3">3 份</option>
               </Select>
             </label>
+            <label className="data-cloud-field">
+              <span className="menu-desc ml-1">备份桶容量保护</span>
+              <Select value={String(cloudConfig.maxStorageMiB ?? 800)} onChange={(e) => updateCloud({ maxStorageMiB: Number(e.target.value) })}>
+                <option value="800">800 MiB（默认）</option>
+                <option value="2048">2 GiB</option>
+                <option value="10240">10 GiB</option>
+              </Select>
+            </label>
           </div>
+          <p className="menu-desc px-4 pb-3">达到保护值时停止新增上传，保留已完成备份和本地内容。仅统计当前备份桶；Supabase 的其他桶、项目及其他设备同时上传的用量需另行检查。旧文件清理保留 24 小时缓冲。</p>
         </div>
       </div>
 
@@ -1111,7 +1120,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
               <p className="menu-desc" style={{ marginBottom: 12 }}>
                 {pendingExport.manifest.modules.length} 个模块 · {formatBytes(pendingExport.manifest.totalBytes)}
-                {pendingExport.manifest.mediaExcluded ? " · 不含图片/多媒体" : ""}
+                {pendingExport.manifest.mediaExcluded ? " · 精简媒体，保留创作与主题素材" : ""}
                 {pendingExport.manifest.dynamicImageDays ? ` · 动态图片最近${pendingExport.manifest.dynamicImageDays}天` : ""}
               </p>
               <p className="menu-desc">
@@ -1143,7 +1152,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
             <div className="modal-body" data-ui="modal-body" style={{ textAlign: "left", width: "100%" }}>
               <p className="menu-desc" style={{ marginBottom: 12 }}>
                 {formatTime(pendingImport.manifest.createdAt)} · {formatBytes(pendingImport.manifest.totalBytes)}
-                {pendingImport.manifest.mediaExcluded ? " · 不含图片" : ""}
+                {pendingImport.manifest.mediaExcluded ? " · 已精简媒体（以备份内容为准）" : ""}
                 {pendingImport.manifest.dynamicImageDays ? ` · 动态图片最近${pendingImport.manifest.dynamicImageDays}天` : ""}
               </p>
               <div className="data-inline-actions" style={{ marginBottom: 10 }}>
@@ -1228,7 +1237,7 @@ export function DataManagement({ onNotice }: DataManagementProps) {
           }
           message={
             confirmRequest.type === "export"
-              ? `将导出以下模块：${confirmRequest.labels}。${cloudConfig.excludeMedia ? "本次不包含图片/多媒体。" : confirmRequest.dynamicImageDays ? `聊天与朋友圈动态图片仅包含最近${confirmRequest.dynamicImageDays}天，头像与主题资源完整保留。` : "本次包含全部图片/多媒体。"}是否继续？`
+              ? `将导出以下模块：${confirmRequest.labels}。${cloudConfig.excludeMedia ? "本次精简媒体，仍保留头像、表情包、栖所、漫卷与主题素材。" : confirmRequest.dynamicImageDays ? `聊天与朋友圈动态图片仅包含最近${confirmRequest.dynamicImageDays}天，头像与主题资源完整保留。` : "本次包含全部图片/多媒体。"}是否继续？`
               : confirmRequest.type === "import"
                 ? confirmRequest.overwrite
                   ? `覆盖导入会用备份中的数据覆盖已选模块：${confirmRequest.labels}。建议先导出当前数据。是否继续？`

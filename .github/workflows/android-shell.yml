@@ -28,6 +28,8 @@ jobs:
       SHELL_KEY_ALIAS: ${{ secrets.SHELL_KEY_ALIAS }}
       SHELL_KEY_PASSWORD: ${{ secrets.SHELL_KEY_PASSWORD }}
       SHELL_SITE_URL: ${{ inputs.site_url || 'https://701810myyi.netlify.app' }}
+      # Public certificate fingerprint from the shipped 1.0.30 release; never a private key.
+      SHELL_EXPECTED_CERT_SHA256: e8ec238642de3936638f2c98e92d785de325140b752cfd462e194d32bcdd80d9
     steps:
       - uses: actions/checkout@v4
 
@@ -64,6 +66,10 @@ jobs:
               fi
             done
           else
+            if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" || "$GITHUB_REF" == "refs/heads/main" ]]; then
+              echo "::error::A distributed APK must use the existing signing key. Refusing to publish an incompatible temporary debug signature."
+              exit 1
+            fi
             echo "No release keystore configured. Only the installable debug APK will be published; unsigned release APKs are intentionally skipped."
           fi
 
@@ -80,7 +86,11 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose android-shell/app/build/outputs/apk/debug/app-debug.apk
+          "$APKSIGNER" verify --verbose --print-certs android-shell/app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/debug-certificate.txt"
+          if [[ -n "$SHELL_KEYSTORE_FILE" ]]; then
+            ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' "$RUNNER_TEMP/debug-certificate.txt")"
+            test "$ACTUAL_CERT" = "$SHELL_EXPECTED_CERT_SHA256" || { echo "::error::APK signing certificate changed; this APK cannot update the shipped 1.0.30."; exit 1; }
+          fi
 
       - name: Verify signed release APK signature
         if: ${{ env.SHELL_KEYSTORE_FILE != '' }}
@@ -89,7 +99,9 @@ jobs:
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose android-shell/app/build/outputs/apk/release/*.apk
+          "$APKSIGNER" verify --verbose --print-certs android-shell/app/build/outputs/apk/release/*.apk | tee "$RUNNER_TEMP/release-certificate.txt"
+          ACTUAL_CERT="$(awk '/certificate SHA-256 digest:/ {print $NF; exit}' "$RUNNER_TEMP/release-certificate.txt")"
+          test "$ACTUAL_CERT" = "$SHELL_EXPECTED_CERT_SHA256" || { echo "::error::Release signing certificate changed; refusing an incompatible update."; exit 1; }
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
