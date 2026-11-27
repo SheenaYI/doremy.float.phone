@@ -144,7 +144,7 @@ readMemoryEntries = async () => exports.__read();
   // and a failed database write leaves the adopted message intact.
   let failWrite = false;
   class FakeDexie { constructor() { this.messages = { put: async value => { if (failWrite) throw Error('quota'); return value.id; } }; } version() { return { stores() {} }; } }
-  const vn = moduleUnderTest('lib/vn-storage.ts', { dexie: FakeDexie }, `exports.__seed = items => { _messagesCache = items; };`);
+  const vn = moduleUnderTest('lib/vn-storage.ts', { dexie: FakeDexie, './shared-hydration': moduleUnderTest('lib/shared-hydration.ts') }, `exports.__seed = items => { _messagesCache = items; };`);
   vn.__seed([{ id: 'answer', sessionId: 's', chapterIndex: 0, role: 'assistant', rawContent: '原文', createdAt: '2026-11-18' }]);
   await vn.saveVnMessageRevision('answer', { variants: [{ id: 'v1', rawContent: '原文' }, { id: 'v2', rawContent: '候选' }] });
   assert.equal(vn.loadVnMessagesForChapter('s', 0).length, 1); assert.equal(vn.loadVnMessagesForChapter('s', 0)[0].rawContent, '原文');

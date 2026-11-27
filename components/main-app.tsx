@@ -3,7 +3,8 @@
 import { applyDeviceCompatibilitySettings } from "@/lib/device-compatibility";
 import { installPerformanceDiagnostics } from "@/lib/performance-diagnostics";
 import { useEffect, useState } from "react";
-import dynamic from "next/dynamic";
+import { loadAppModule } from "@/lib/app-module-loader";
+import { AppLaunchBoundary } from "./app-launch-boundary";
 import { ArrowRight } from "lucide-react";
 
 import { AccountGate } from "@/components/auth/account-gate";
@@ -14,154 +15,20 @@ import { resolveActiveIconSkins, type ThemeProfile } from "@/lib/theme-types";
 import { hasPendingMcpOAuthCallback } from "@/lib/mcp-oauth-callback-state";
 import { shouldRequestPwaFullscreen } from "@/lib/pwa-display-mode";
 
-// Keep desktop UI and background engines out of the splash entry bundle.
-const DesktopRuntime = dynamic(() => import("./desktop-runtime").then(m => m.DesktopRuntime), {
-  loading: () => <SplashScreen />,
-});
-
-const TEXT = {
-  loading: "\u52A0\u8F7D\u4E2D...",
-};
-
-const BUILTIN_FONT_URLS = [
-  "/fonts/huiwen.woff2",
-  "/fonts/huiwen.woff2",
-  "/fonts/special-elite.woff2",
-  "/fonts/splash/instrument-serif-regular-400.woff2",
-  "/fonts/splash/instrument-serif-italic-400.woff2",
-  "/fonts/splash/inter-300.woff2",
-  "/fonts/splash/inter-400.woff2",
-  "/fonts/splash/inter-500.woff2",
-  "/fonts/splash/major-mono-display-400.woff2",
-  "/fonts/splash/jetbrains-mono-300.woff2",
-  "/fonts/splash/jetbrains-mono-400.woff2",
-  "/fonts/interview/noto-serif-sc.woff2",
-  "/fonts/interview/bodoni-moda.woff2",
-  "/fonts/interview/bodoni-moda-italic.woff2",
-  "/fonts/interview/eb-garamond.woff2",
-  "/fonts/interview/eb-garamond-italic.woff2",
-  "/fonts/interview/long-cang.woff2",
-  "/fonts/interview/cinzel.woff2",
-  "/fonts/interview/press-start-2p.woff2",
-  "/fonts/notewall/ximai.woff2",
-  "/fonts/notewall/xiaozhitiao.woff2",
-  "/fonts/notewall/huiwen-upload.woff2",
-  "/fonts/notewall/chen-yuluoyan-thin.woff2",
-  "/fonts/game-hall/fredoka-400.woff2",
-  "/fonts/game-hall/fredoka-500.woff2",
-  "/fonts/game-hall/fredoka-600.woff2",
-  "/fonts/game-hall/fredoka-700.woff2",
-  "/fonts/game-hall/caveat-500.woff2",
-  "/fonts/game-hall/caveat-700.woff2",
-  "/fonts/game-hall/zen-maru-gothic-500.woff2",
-  "/fonts/game-hall/zen-maru-gothic-700.woff2",
-  "/fonts/game-hall/zen-maru-gothic-900.woff2",
-  "/fonts/\u5B57\u4F53/MISANS-REGULAR.woff2",
-  "/fonts/\u5B57\u4F53/MISANS-MEDIUM.woff2",
-  "/fonts/\u5B57\u4F53/MISANS-SEMIBOLD.woff2",
-] as const;
-
-const BUILTIN_FONT_LOAD_SPECS = [
-  '400 1em "Instrument Serif"',
-  'italic 400 1em "Instrument Serif"',
-  '300 1em "Inter"',
-  '400 1em "Inter"',
-  '500 1em "Inter"',
-  '400 1em "Major Mono Display"',
-  '300 1em "JetBrains Mono"',
-  '400 1em "JetBrains Mono"',
-  '400 1em "Huiwen"',
-  '400 1em "Noto Serif SC"',
-  '400 1em "Source Han Serif SC"',
-  '400 1em "Bodoni Moda"',
-  'italic 400 1em "Bodoni Moda"',
-  '400 1em "EB Garamond"',
-  'italic 400 1em "EB Garamond"',
-  '400 1em "Long Cang"',
-  '400 1em "Cinzel"',
-  '400 1em "Press Start 2P"',
-  '400 1em "Special Elite"',
-  '400 1em "NoteWall Ximai"',
-  '400 1em "NoteWall Xiaozhitiao"',
-  '400 1em "NoteWall Huiwen"',
-  '400 1em "Game Hall Fredoka"',
-  '500 1em "Game Hall Fredoka"',
-  '600 1em "Game Hall Fredoka"',
-  '700 1em "Game Hall Fredoka"',
-  '500 1em "Game Hall Caveat"',
-  '700 1em "Game Hall Caveat"',
-  '500 1em "Game Hall Zen Maru Gothic"',
-  '700 1em "Game Hall Zen Maru Gothic"',
-  '900 1em "Game Hall Zen Maru Gothic"',
-  '400 1em "MiSans"',
-  '500 1em "MiSans"',
-  '600 1em "MiSans"',
-] as const;
-
-const FONT_CACHE_BATCH_SIZE = 3;
-const FONT_CACHE_BATCH_DELAY_MS = 80;
-
-type IdleDeadlineLike = {
-  didTimeout: boolean;
-  timeRemaining: () => number;
-};
-
-type WindowWithIdleCallback = Window & {
-  requestIdleCallback?: (callback: (deadline: IdleDeadlineLike) => void, options?: { timeout?: number }) => number;
-  cancelIdleCallback?: (handle: number) => void;
-};
-
-function scheduleIdleTask(callback: () => void): () => void {
-  if (typeof window === "undefined") {
-    return () => { };
-  }
-
-  const idleWindow = window as WindowWithIdleCallback;
-  if (typeof idleWindow.requestIdleCallback === "function") {
-    const handle = idleWindow.requestIdleCallback(() => callback(), { timeout: 2400 });
-    return () => idleWindow.cancelIdleCallback?.(handle);
-  }
-
-  const handle = window.setTimeout(callback, 600);
-  return () => window.clearTimeout(handle);
-}
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-async function cacheFontUrl(url: string): Promise<void> {
-  const response = await fetch(url, { cache: "force-cache" });
-  if (!response.ok) return;
-  await response.arrayBuffer();
-}
-
-async function warmBuiltinFonts(shouldStop: () => boolean): Promise<void> {
-  if (typeof window === "undefined") return;
-
-  for (let index = 0; index < BUILTIN_FONT_URLS.length; index += FONT_CACHE_BATCH_SIZE) {
-    if (shouldStop()) return;
-    const batch = BUILTIN_FONT_URLS.slice(index, index + FONT_CACHE_BATCH_SIZE);
-    await Promise.all(batch.map((url) => cacheFontUrl(url).catch(() => undefined)));
-    if (shouldStop()) return;
-    await wait(FONT_CACHE_BATCH_DELAY_MS);
-  }
-
-  if (shouldStop() || !document.fonts) return;
-  await Promise.all(BUILTIN_FONT_LOAD_SPECS.map((spec) => document.fonts.load(spec).catch(() => [])));
-}
-
-function SplashScreen({ ready = false, onEnter }: { ready?: boolean; onEnter?: () => void }) {
+function SplashScreen({ ready = false, onEnter, error, onRetry }: { ready?: boolean; onEnter?: () => void; error?: string; onRetry?: () => void }) {
   return (
-    <main className="app-root splash-root">
+    <main className="app-root splash-root" data-testid="startup-splash">
       <section
         className="phone-shell-wrap splash-shell-wrap"
-        aria-label={TEXT.loading}
+        aria-label="启动画面"
       >
         <div className="phone-case">
           <div className="phone-frame">
             <div className="phone-shell splash-phone-screen">
               <SplashAnimation />
+              {!ready && <div className="splash-loading-status" role="status">
+                {error ? <><span>桌面资源暂时未能加载，请检查网络后重试。</span><button type="button" className="ui-btn ui-btn-outline" onClick={onRetry}>重试</button></> : "正在准备桌面…"}
+              </div>}
               <button
                 type="button"
                 className={ready ? "splash-enter-button splash-enter-button-show" : "splash-enter-button"}
@@ -234,6 +101,8 @@ export function MainApp() {
   const [splashDismissed, setSplashDismissed] = useState(false);
   const [kvHydrateFailed, setKvHydrateFailed] = useState(false);
   const [initAttempt, setInitAttempt] = useState(0);
+  const [Runtime, setRuntime] = useState<typeof import("./desktop-runtime").DesktopRuntime | null>(null);
+  const [runtimeError, setRuntimeError] = useState("");
 
   useEffect(() => {
     applyDeviceCompatibilitySettings();
@@ -245,12 +114,17 @@ export function MainApp() {
 
   useEffect(() => {
     let cancelled = false;
-    // Start after the splash can paint, then warm the two common entry pages.
-    void import("./desktop-runtime").then(runtime => {
-      if (!cancelled) return runtime.preloadDesktopEntryApps();
-    }).catch(error => console.warn("[MainApp] desktop preload failed:", error));
+    setRuntimeError("");
+    // Resolve the actual component before enabling Enter. A second React.lazy
+    // mount after the tap previously replayed the complete balloon splash.
+    void loadAppModule("./desktop-runtime", () => import("./desktop-runtime"))
+      .then(runtime => { if (!cancelled) setRuntime(() => runtime.DesktopRuntime); })
+      .catch(error => {
+        console.error("[MainApp] desktop download failed:", error);
+        if (!cancelled) setRuntimeError(error instanceof Error ? error.message : String(error));
+      });
     return () => { cancelled = true; };
-  }, []);
+  }, [initAttempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -327,14 +201,16 @@ export function MainApp() {
 
   return (
     <AccountGate>
-      {!splashDismissed ? (
-        <SplashScreen ready={hydrated} onEnter={() => setSplashDismissed(true)} />
+      {!splashDismissed || !Runtime ? (
+        <SplashScreen ready={hydrated && Boolean(Runtime)} error={runtimeError} onRetry={() => setInitAttempt(n => n + 1)} onEnter={() => setSplashDismissed(true)} />
       ) : (
         <main className="app-root">
-          <DesktopRuntime
-            initialThemeProfile={preparedDesktopTheme?.profile}
-            initialThemeAssets={preparedDesktopTheme?.assets}
-          />
+          <AppLaunchBoundary label="桌面">
+            <Runtime
+              initialThemeProfile={preparedDesktopTheme?.profile}
+              initialThemeAssets={preparedDesktopTheme?.assets}
+            />
+          </AppLaunchBoundary>
         </main>
       )}
     </AccountGate>

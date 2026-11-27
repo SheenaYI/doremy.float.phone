@@ -1,6 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { loadAppModule } from "@/lib/app-module-loader";
+import { AppLaunchBoundary } from "./app-launch-boundary";
+import { preloadDesktopApp } from "./desktop-app-preload";
 
 import { Component, memo, useCallback, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type ReactNode } from "react";
 
@@ -9,47 +12,47 @@ import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/d
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
 import { startMomentsService, stopMomentsService } from "@/lib/moments-engine";
 import { bgTimerCleanup } from "@/lib/bg-timer";
-const PhoneThemeApp = dynamic(() => import("@/components/phone-theme-app").then(m => m.PhoneThemeApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const PhoneCharacterApp = dynamic(() => import("@/components/phone-character-app").then(m => m.PhoneCharacterApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const PhoneSettingsApp = dynamic(() => import("@/components/phone-settings-app").then(m => m.PhoneSettingsApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const PhoneChatApp = dynamic(() => import("@/components/chat/phone-chat-app").then(m => m.PhoneChatApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const PhoneThemeApp = dynamic(() => loadAppModule("@/components/phone-theme-app", () => import("@/components/phone-theme-app")).then(m => m.PhoneThemeApp));
+const PhoneCharacterApp = dynamic(() => loadAppModule("@/components/phone-character-app", () => import("@/components/phone-character-app")).then(m => m.PhoneCharacterApp));
+const PhoneSettingsApp = dynamic(() => loadAppModule("@/components/phone-settings-app", () => import("@/components/phone-settings-app")).then(m => m.PhoneSettingsApp));
+const PhoneChatApp = dynamic(() => loadAppModule("@/components/chat/phone-chat-app", () => import("@/components/chat/phone-chat-app")).then(m => m.PhoneChatApp));
 import ShareDestinationSheet from "@/components/chat/share-destination-sheet";
 import { PhonePlaceholderApp } from "@/components/phone-placeholder-app";
-const MusicApp = dynamic(() => import("@/components/music/music-app"), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const MusicApp = dynamic(() => loadAppModule("@/components/music/music-app", () => import("@/components/music/music-app")));
 import MusicPlayer from "@/components/music/music-player";
 import MusicFloat from "@/components/music/music-float";
 import MiniAppWindow from "@/components/music/mini-app-window";
-const PhoneCalendarApp = dynamic(() => import("@/components/calendar-app").then(m => m.PhoneCalendarApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const PhoneQaApp = dynamic(() => import("@/components/phone-qa-app").then(m => m.PhoneQaApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const PhoneCalendarApp = dynamic(() => loadAppModule("@/components/calendar-app", () => import("@/components/calendar-app")).then(m => m.PhoneCalendarApp));
+const PhoneQaApp = dynamic(() => loadAppModule("@/components/phone-qa-app", () => import("@/components/phone-qa-app")).then(m => m.PhoneQaApp));
 import { ChatPluginPageBoundary } from "@/components/chat/chat-plugin-page-boundary";
-const ResourceHubApp = dynamic(() => import("@/components/resource-hub/resource-hub-app").then(m => m.ResourceHubApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const ResourceHubApp = dynamic(() => loadAppModule("@/components/resource-hub/resource-hub-app", () => import("@/components/resource-hub/resource-hub-app")).then(m => m.ResourceHubApp));
 import "@/lib/qa-error-log";
-const RealityBridgeApp = dynamic(() => import("@/components/reality-bridge-app").then(m => m.RealityBridgeApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const RealityBridgeApp = dynamic(() => loadAppModule("@/components/reality-bridge-app", () => import("@/components/reality-bridge-app")).then(m => m.RealityBridgeApp));
 import { REALITY_BRIDGE_APP_EVENT_NAME, REALITY_BRIDGE_DATA_EVENT } from "@/lib/reality-bridge/types";
-const DiaryApp = dynamic(() => import("@/components/diary/diary-app").then(m => m.DiaryApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const XiaohongshuApp = dynamic(() => import("@/components/xiaohongshu/xiaohongshu-app").then(m => m.XiaohongshuApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const StoryApp = dynamic(() => import("@/components/story/story-app").then(m => m.StoryApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const MemoArchiveApp = dynamic(() => import("./memo-archive-app").then(m => m.MemoArchiveApp));
-const ArchiveRoomApp = dynamic(() => import("./archive-room-app").then(m => m.ArchiveRoomApp));
-const WatchTogetherApp = dynamic(() => import("./watch-together-app").then(m => m.WatchTogetherApp));
+const DiaryApp = dynamic(() => loadAppModule("@/components/diary/diary-app", () => import("@/components/diary/diary-app")).then(m => m.DiaryApp));
+const XiaohongshuApp = dynamic(() => loadAppModule("@/components/xiaohongshu/xiaohongshu-app", () => import("@/components/xiaohongshu/xiaohongshu-app")).then(m => m.XiaohongshuApp));
+const StoryApp = dynamic(() => loadAppModule("@/components/story/story-app", () => import("@/components/story/story-app")).then(m => m.StoryApp));
+const MemoArchiveApp = dynamic(() => loadAppModule("./memo-archive-app", () => import("./memo-archive-app")).then(m => m.MemoArchiveApp));
+const ArchiveRoomApp = dynamic(() => loadAppModule("./archive-room-app", () => import("./archive-room-app")).then(m => m.ArchiveRoomApp));
+const WatchTogetherApp = dynamic(() => loadAppModule("./watch-together-app", () => import("./watch-together-app")).then(m => m.WatchTogetherApp));
 import { CALL_STATS_ENTRY_HTML } from "@/lib/builtin-apps/call-stats-source";
-const VnApp = dynamic(() => import("@/components/vn/vn-app").then(m => m.VnApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const ReadingApp = dynamic(() => import("@/components/reading/reading-app"), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const MapApp = dynamic(() => import("@/components/map/map-app"), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const DwellingApp = dynamic(() => import("@/components/dwelling/dwelling-app").then(m => m.DwellingApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const VnApp = dynamic(() => loadAppModule("@/components/vn/vn-app", () => import("@/components/vn/vn-app")).then(m => m.VnApp));
+const ReadingApp = dynamic(() => loadAppModule("@/components/reading/reading-app", () => import("@/components/reading/reading-app")));
+const MapApp = dynamic(() => loadAppModule("@/components/map/map-app", () => import("@/components/map/map-app")));
+const DwellingApp = dynamic(() => loadAppModule("@/components/dwelling/dwelling-app", () => import("@/components/dwelling/dwelling-app")).then(m => m.DwellingApp));
 import { MascotFloat } from "@/components/mascot/mascot-float";
 import { PerceptionBootstrap } from "@/components/perception/perception-bootstrap";
 import { MascotPreviewHost } from "@/components/mascot/mascot-preview-host";
 import { useMusicControlsOptional } from "@/lib/music-context";
 import type { ResourceSubPage } from "@/components/phone-resources-app";
-const PhoneResourcesApp = dynamic(() => import("@/components/phone-resources-app").then(m => m.PhoneResourcesApp));
-const CheckPhoneApp = dynamic(() => import("@/components/checkphone/checkphone-app").then(m => m.CheckPhoneApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const ShoppingApp = dynamic(() => import("@/components/shopping/shopping-app").then(m => m.ShoppingApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const GameHubApp = dynamic(() => import("@/components/game/game-hub-app").then(m => m.GameHubApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const MixologyApp = dynamic(() => import("@/components/mixology/mixology-app").then(m => m.MixologyApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const InterviewMagazineApp = dynamic(() => import("@/components/interview/interview-magazine-app"), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const CoCreateApp = dynamic(() => import("@/components/cocreate/cocreate-app").then(m => m.CoCreateApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
-const AppMarketApp = dynamic(() => import("@/components/app-market/app-market-app").then(m => m.AppMarketApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const PhoneResourcesApp = dynamic(() => loadAppModule("@/components/phone-resources-app", () => import("@/components/phone-resources-app")).then(m => m.PhoneResourcesApp));
+const CheckPhoneApp = dynamic(() => loadAppModule("@/components/checkphone/checkphone-app", () => import("@/components/checkphone/checkphone-app")).then(m => m.CheckPhoneApp));
+const ShoppingApp = dynamic(() => loadAppModule("@/components/shopping/shopping-app", () => import("@/components/shopping/shopping-app")).then(m => m.ShoppingApp));
+const GameHubApp = dynamic(() => loadAppModule("@/components/game/game-hub-app", () => import("@/components/game/game-hub-app")).then(m => m.GameHubApp));
+const MixologyApp = dynamic(() => loadAppModule("@/components/mixology/mixology-app", () => import("@/components/mixology/mixology-app")).then(m => m.MixologyApp));
+const InterviewMagazineApp = dynamic(() => loadAppModule("@/components/interview/interview-magazine-app", () => import("@/components/interview/interview-magazine-app")));
+const CoCreateApp = dynamic(() => loadAppModule("@/components/cocreate/cocreate-app", () => import("@/components/cocreate/cocreate-app")).then(m => m.CoCreateApp));
+const AppMarketApp = dynamic(() => loadAppModule("@/components/app-market/app-market-app", () => import("@/components/app-market/app-market-app")).then(m => m.AppMarketApp));
 import { CustomAppRunner } from "@/components/app-market/custom-app-runner";
 import { CustomAppForegroundBoundary } from "@/components/app-market/custom-app-failure";
 import { hydrateKvDb, kvGet, kvSet, kvRemove, kvKeysWithPrefix } from "@/lib/kv-db";
@@ -2432,7 +2435,19 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     checkCustomAppUpdateInBackground(app, launchContext);
   }
 
+  useEffect(() => {
+    if (!desktopReady || activeApp) return;
+    let lastApp = "settings";
+    try { lastApp = window.localStorage.getItem("ai_phone_last_entry_app_v1") || lastApp; } catch { /* optional hint */ }
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "visible") void preloadDesktopApp(lastApp);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [desktopReady, activeApp]);
+
   function openApp(iconId: DesktopIconId): void {
+    void preloadDesktopApp(iconId);
+    try { window.localStorage.setItem("ai_phone_last_entry_app_v1", iconId); } catch { /* optional hint */ }
     if (isFolderIconId(iconId)) return; // 文件夹 tile 由点击处打开面板，不走这里
     if (customAppIdFromIconId(iconId)) {
       openCustomAppWithBackgroundUpdateCheck(iconId);
@@ -2527,6 +2542,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
 
   // Mini chat window state
   const [showMiniChat, setShowMiniChat] = useState(false);
+  const [miniChatMounted, setMiniChatMounted] = useState(false);
+  useEffect(() => { if (showMiniChat) setMiniChatMounted(true); }, [showMiniChat]);
   const [miniSharePayload, setMiniSharePayload] = useState<ChatSharePayload | null>(null);
   // 递增以请求聊天 App 切到朋友圈页（分享到朋友圈后导航过去）
   const [chatFeedsRequest, setChatFeedsRequest] = useState(0);
@@ -4715,6 +4732,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 onClose={handleMiniChatClose}
                 onExpand={handleMiniChatExpand}
               >
+                {(showMiniChat || miniChatMounted) && <AppLaunchBoundary label="聊天小窗" onClose={handleMiniChatClose}>
                 <PhoneChatApp
                   onClose={handleMiniChatClose}
                   onSessionChange={handleMiniChatSessionChange}
@@ -4722,6 +4740,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                   onShareDone={handleMiniShareDone}
                   feedsRequest={chatFeedsRequest}
                 />
+                </AppLaunchBoundary>}
               </MiniAppWindow>
 
               {/* 分享分发：选择私聊 / 群聊 / 朋友圈。有小窗分享载荷时由它接管，
@@ -4883,7 +4902,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                     className={itemClass}
                                     style={{ gridRow: pos.row, gridColumn: pos.col }}
                                     onClick={() => { if (!editMode) { setFolderPageIndex(0); setOpenFolderId(iconId); } }}
-                                    onPointerDown={(e) => handleItemPointerDown(e, "icon", iconId, pageKey)}
+                                    onPointerDown={(e) => { if (!editMode) void preloadDesktopApp(iconId); handleItemPointerDown(e, "icon", iconId, pageKey); }}
                                   >
                                     <span className="icon-glyph-box folder-glyph-box" aria-hidden>
                                       <span className="folder-mini-grid">
@@ -4918,8 +4937,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                   data-flip-id={`icon:${iconId}`}
                                   className={itemClass}
                                   style={{ gridRow: pos.row, gridColumn: pos.col }}
+                                  onFocus={() => { if (!editMode) void preloadDesktopApp(iconId); }}
                                   onClick={() => { if (!editMode) openApp(iconId); }}
-                                  onPointerDown={(e) => handleItemPointerDown(e, "icon", iconId, pageKey)}
+                                  onPointerDown={(e) => { if (!editMode) void preloadDesktopApp(iconId); handleItemPointerDown(e, "icon", iconId, pageKey); }}
                                 >
                                   <span
                                     className={hasImageIcon ? "icon-glyph-box icon-glyph-box-skin" : "icon-glyph-box"}
@@ -4981,23 +5001,28 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                 ) : (
                   <>
                     <section className="phone-app-pane" style={activeApp === "dwelling" || activeApp === "xiaohongshu" || activeApp === "shopping" ? { display: "none" } : undefined}>
-                      {renderAppBody()}
+                      <AppLaunchBoundary key={activeApp} label={activeApp && activeApp in ICONS ? ICONS[activeApp as IconId].label : "应用"} onClose={() => setActiveApp(null)}>
+                        {renderAppBody()}
+                      </AppLaunchBoundary>
                     </section>
                     {/* DwellingApp stays mounted while generating — auto-unmounts when idle */}
                     {dwellingMounted && (
                       <section className="phone-app-pane" style={activeApp !== "dwelling" ? { display: "none" } : undefined}>
+                        <AppLaunchBoundary label="栖所" onClose={() => setActiveApp(null)}>
                         <DwellingApp
                           onClose={() => setActiveApp(null)}
                           visible={activeApp === "dwelling"}
                           onIdle={() => { if (activeApp !== "dwelling") setDwellingMounted(false); }}
                         />
+                        </AppLaunchBoundary>
                       </section>
                     )}
                   </>
                 )}
                 {xiaohongshuMounted && (
                   <section className="phone-app-pane" style={activeApp !== "xiaohongshu" ? { display: "none" } : undefined}>
-                    <XiaohongshuApp
+                    <AppLaunchBoundary label="小红书" onClose={() => setActiveApp(null)}>
+                        <XiaohongshuApp
                       onClose={handleCloseXiaohongshu}
                       onNotice={setNotice}
                       visible={activeApp === "xiaohongshu"}
@@ -5009,11 +5034,13 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         }
                       }}
                     />
+                        </AppLaunchBoundary>
                   </section>
                 )}
                 {shoppingMounted && (
                   <section className="phone-app-pane" style={activeApp !== "shopping" ? { display: "none" } : undefined}>
-                    <ShoppingApp
+                    <AppLaunchBoundary label="购物" onClose={() => setActiveApp(null)}>
+                        <ShoppingApp
                       onClose={handleCloseShopping}
                       visible={activeApp === "shopping"}
                       onBusyChange={setShoppingBusy}
@@ -5024,6 +5051,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         }
                       }}
                     />
+                        </AppLaunchBoundary>
                   </section>
                 )}
               </div>
@@ -5060,8 +5088,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                         type="button"
                         data-flip-id={`icon:${iconId}`}
                         className={isDragging ? "dock-item dragging" : "dock-item"}
-                        onClick={() => { if (!editMode) openApp(iconId); }}
-                        onPointerDown={(e) => handleItemPointerDown(e, "icon", iconId, DOCK_PAGE_KEY)}
+                        onFocus={() => { if (!editMode) void preloadDesktopApp(iconId); }}
+                                  onClick={() => { if (!editMode) openApp(iconId); }}
+                        onPointerDown={(e) => { if (!editMode) void preloadDesktopApp(iconId); handleItemPointerDown(e, "icon", iconId, DOCK_PAGE_KEY); }}
                       >
                         <span
                           className={
@@ -5273,7 +5302,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
                                   type="button"
                                   className="folder-app"
                                   onClick={() => { setOpenFolderId(null); openApp(memberId); }}
-                                  onPointerDown={(e) => handleFolderIconPointerDown(e, memberId)}
+                                  onPointerDown={(e) => { if (!editMode) void preloadDesktopApp(memberId); handleFolderIconPointerDown(e, memberId); }}
                                   onPointerMove={handleFolderIconPointerMove}
                                   onPointerUp={cancelFolderIconPress}
                                   onPointerCancel={cancelFolderIconPress}

@@ -161,6 +161,8 @@
 }
 
 .phone-status-bar {
+  /* Purely decorative: even a visually hidden bar must not block app controls. */
+  pointer-events: none;
   position: absolute;
   top: var(--status-bar-top, 12px);
   left: 0;

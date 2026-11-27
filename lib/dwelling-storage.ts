@@ -1,3 +1,4 @@
+import { runSharedHydration } from "./shared-hydration";
 import Dexie from "dexie";
 
 // ── Types ──────────────────────────────────────
@@ -83,9 +84,12 @@ const _itemHtmlCache: Map<string, string> = new Map(); // key: `${charId}_${room
 
 let _hydrated = false;
 
-export async function hydrateDwellingStorage(): Promise<void> {
+export function hydrateDwellingStorage(): Promise<void> {
+  return runSharedHydration("hydrateDwellingStorage", hydrateDwellingStorageInternal);
+}
+
+async function hydrateDwellingStorageInternal(): Promise<void> {
     if (_hydrated || typeof window === "undefined") return;
-    _hydrated = true;
     try {
         const [allLayouts, allHtml] = await Promise.all([
             db.layouts.toArray(),
@@ -93,6 +97,7 @@ export async function hydrateDwellingStorage(): Promise<void> {
         ]);
         for (const row of allLayouts) _layoutCache.set(row.characterId, { layout: row.data, updatedAt: row.updatedAt });
         for (const row of allHtml) _itemHtmlCache.set(row.id, row.html);
+        _hydrated = true;
     } catch (e) {
         console.warn("[DwellingStorage] hydrate error:", e);
     }

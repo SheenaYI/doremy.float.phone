@@ -6167,3 +6167,8 @@
 .diagnostics-sections { display:grid; gap:24px; }
 .diagnostics-sections>section+section { padding-top:18px; border-top:1px solid var(--border, #8885); }
 .app-opening { height:100%; display:grid; place-content:center; color:var(--c-text); font-size:13px; }
+
+.app-opening { gap: 14px; padding: 24px; text-align: center; min-height: 120px; }
+.app-launch-error { width: min(100%, 440px); margin: auto; padding: 28px 22px; font-size: 13px; line-height: 1.8; color: var(--c-text, #3b3d43); }
+.app-launch-error strong { font-size: 16px; }
+.app-launch-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }

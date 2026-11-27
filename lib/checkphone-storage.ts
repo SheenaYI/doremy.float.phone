@@ -1,3 +1,4 @@
+import { runSharedHydration } from "./shared-hydration";
 import Dexie from "dexie";
 import { CHECKPHONE_APP_SPECS, type CheckPhoneAppId, type CheckPhoneManifest, type CheckPhoneSnapshot } from "./checkphone-config";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
@@ -132,9 +133,12 @@ function recordCheckPhoneSnapshotEvent(snapshot: CheckPhoneSnapshot): void {
   saveProjectionEventsByKey(key, [entry, ...current.filter(item => item.id !== entry.id)]);
 }
 
-export async function hydrateCheckPhoneStorage(): Promise<void> {
+export function hydrateCheckPhoneStorage(): Promise<void> {
+  return runSharedHydration("hydrateCheckPhoneStorage", hydrateCheckPhoneStorageInternal);
+}
+
+async function hydrateCheckPhoneStorageInternal(): Promise<void> {
   if (hydrated || typeof window === "undefined") return;
-  hydrated = true;
   try {
     const [rows, snapshots] = await Promise.all([
       db.manifests.toArray(),
@@ -146,6 +150,7 @@ export async function hydrateCheckPhoneStorage(): Promise<void> {
     for (const row of snapshots) {
       snapshotCache.set(row.id, row);
     }
+    hydrated = true;
   } catch (error) {
     console.warn("[CheckPhoneStorage] hydrate error:", error);
   }

@@ -1,3 +1,4 @@
+import { runSharedHydration } from "./shared-hydration";
 // lib/settings-db.ts
 // IndexedDB persistence for presets, world books, and regex configs.
 // Same pattern as chat-db.ts: in-memory cache + async fire-and-forget writes.
@@ -45,7 +46,11 @@ function safeParse<T>(raw: string | null): T[] {
 
 // ── Hydration (must be called once at startup) ──
 
-export async function hydrateSettingsDb(): Promise<void> {
+export function hydrateSettingsDb(): Promise<void> {
+  return runSharedHydration("hydrateSettingsDb", hydrateSettingsDbInternal);
+}
+
+async function hydrateSettingsDbInternal(): Promise<void> {
     if (_hydrated || typeof window === "undefined") return;
 
     const alreadyMigrated = window.localStorage.getItem(LS_MIGRATED_FLAG);

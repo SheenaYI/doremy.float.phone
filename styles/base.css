@@ -264,3 +264,5 @@ a {
   .xl\:text-6xl { font-size: calc(60px*var(--app-text-scale,1)); }
 }
 
+
+.splash-loading-status { position: absolute; left: 24px; right: 24px; bottom: 112px; display: flex; justify-content: center; align-items: center; gap: 10px; font: 12px/1.6 system-ui, sans-serif; color: #174bff; z-index: 2; text-align: center; }

@@ -1,3 +1,4 @@
+import { runSharedHydration } from "./shared-hydration";
 import Dexie from "dexie";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { estimateValueBytes } from "./data-management/serializers";
@@ -108,7 +109,11 @@ function persistVnSessionsSnapshot(sessions: VnSession[]): void {
   }).catch(() => undefined);
 }
 
-export async function hydrateVnStorage(): Promise<void> {
+export function hydrateVnStorage(): Promise<void> {
+  return runSharedHydration("hydrateVnStorage", hydrateVnStorageInternal);
+}
+
+async function hydrateVnStorageInternal(): Promise<void> {
   if (_hydrated || typeof window === "undefined") return;
   let sessions: VnSession[];
   let messages: VnMessage[];

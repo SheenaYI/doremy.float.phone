@@ -1,3 +1,4 @@
+import { runSharedHydration } from "./shared-hydration";
 import Dexie from "dexie";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { hydrateKvDb, kvGet, kvSet, registerKvMigration } from "./kv-db";
@@ -641,14 +642,21 @@ async function migrateLegacyStorySchemeData(): Promise<void> {
   if (repoChanged) saveStorySchemeRepository(repo);
 }
 
-export async function hydrateStoryStorage(): Promise<void> {
+export function hydrateStoryStorage(): Promise<void> {
+  return runSharedHydration("hydrateStoryStorage", hydrateStoryStorageInternal);
+}
+
+async function hydrateStoryStorageInternal(): Promise<void> {
   if (_hydrated || typeof window === "undefined") return;
   // 剧情多人组与“上次停留分页”保存在 KV；先水合，避免首屏把已有组误判为空。
   try { await hydrateKvDb(); } catch { /* KV 失败不阻塞 IndexedDB 剧情消息 */ }
-  const [sessions, messages] = await Promise.all([
-    storyDb.sessions.toArray().catch(() => []),
-    storyDb.messages.toArray().catch(() => []),
-  ]);
+  let sessions: StorySession[], messages: StoryMessage[];
+  try {
+    [sessions, messages] = await Promise.all([storyDb.sessions.toArray(), storyDb.messages.toArray()]);
+  } catch (error) {
+    console.warn("[StoryStorage] hydration failed; retaining existing data:", error);
+    return;
+  }
   _messagesCache = messages;
   const normalized = normalizeStorySessions(sessions);
   _sessionsCache = normalized.items;
