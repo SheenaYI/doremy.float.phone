@@ -45,6 +45,7 @@ exports.__nextOrder = getNextMessageOrder;
   // direct/group chat, native tool mode, zero budgets and malformed timestamps.
   let scenarioMessages = [], scenarioBudget = 100, allowedSources = {};
   const deps = {
+    './memo-archive-storage': { loadMemoTimelineProjectionEntries: () => [] },
     './performance-diagnostics': { measureSync: (_name, run) => run() },
     './chat-storage': {
       loadChatSessions: () => [{id:'direct',contactId:'c'}, {id:'group',isGroup:true,participantIds:['c'],name:'群聊'}],

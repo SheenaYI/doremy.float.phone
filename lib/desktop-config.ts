@@ -29,7 +29,7 @@ export type IconId =
   | "worldbuilder"
   | "realitybridge"
   | "qa"
-  | "mixology" | "archive" | "watchtogether" | "callstats";
+  | "mixology" | "archive" | "watchtogether" | "callstats" | "memo";
 
 // 桌面文件夹：以 folder: 前缀的 id 伪装成图标占一个格子参与拖拽/换页，
 // 内容（名字 + 成员图标）另存 DesktopFolderMap。文件夹不允许进 dock。
@@ -73,9 +73,10 @@ export const PAGE_3_DEFAULT: IconId[] = ["worldbuilder", "qa", "resource_hub", "
 
 export const DOCK_DEFAULT: IconId[] = ["settings", "theme", "resources", "characters"];
 
-export const PAGE_4_DEFAULT: IconId[] = ["archive", "watchtogether", "callstats"];
+export const PAGE_4_DEFAULT: IconId[] = ["archive", "watchtogether", "callstats", "memo"];
 
 export const ICONS: Record<IconId, IconMeta> = {
+  memo: { id: "memo", label: "备忘录", tone: "var(--c-icon-amber)", placeholder: false },
   archive: { id: "archive", label: "档案室", tone: "var(--c-icon-teal)", placeholder: false },
   watchtogether: { id: "watchtogether", label: "一起看", tone: "var(--c-icon-sage)", placeholder: false },
   callstats: { id: "callstats", label: "通话统计", tone: "var(--c-icon-teal)", placeholder: false },

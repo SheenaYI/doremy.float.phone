@@ -1,6 +1,6 @@
 import type { IconId } from "@/lib/desktop-config";
 import {
-  mdiArchiveOutline, mdiChartBar, mdiTelevisionPlay,
+  mdiArchiveOutline, mdiChartBar, mdiTelevisionPlay, mdiNoteTextOutline,
   mdiCompass,
   mdiCubeOutline,
   mdiDice5,
@@ -49,7 +49,7 @@ type IconGlyphProps = {
 };
 
 const MDI_PATHS: Record<IconId, string> = {
-  archive: mdiArchiveOutline, watchtogether: mdiTelevisionPlay, callstats: mdiChartBar,
+  memo: mdiNoteTextOutline, archive: mdiArchiveOutline, watchtogether: mdiTelevisionPlay, callstats: mdiChartBar,
   settings: mdiCogOutline,
   chat: mdiMessageProcessing,
   diary: mdiBookOpenPageVariant,

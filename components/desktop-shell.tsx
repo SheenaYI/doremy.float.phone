@@ -29,6 +29,7 @@ import { REALITY_BRIDGE_APP_EVENT_NAME, REALITY_BRIDGE_DATA_EVENT } from "@/lib/
 const DiaryApp = dynamic(() => import("@/components/diary/diary-app").then(m => m.DiaryApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
 const XiaohongshuApp = dynamic(() => import("@/components/xiaohongshu/xiaohongshu-app").then(m => m.XiaohongshuApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
 const StoryApp = dynamic(() => import("@/components/story/story-app").then(m => m.StoryApp), { loading: () => <div role="status" className="app-opening">正在打开…</div> });
+const MemoArchiveApp = dynamic(() => import("./memo-archive-app").then(m => m.MemoArchiveApp));
 const ArchiveRoomApp = dynamic(() => import("./archive-room-app").then(m => m.ArchiveRoomApp));
 const WatchTogetherApp = dynamic(() => import("./watch-together-app").then(m => m.WatchTogetherApp));
 import { CALL_STATS_ENTRY_HTML } from "@/lib/builtin-apps/call-stats-source";
@@ -4192,6 +4193,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       );
     }
 
+    if (activeApp === "memo") return <MemoArchiveApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "archive") return <ArchiveRoomApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "watchtogether") return <WatchTogetherApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "callstats") {
