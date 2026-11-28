@@ -21,7 +21,8 @@ export type CheckPhoneAppId =
   | "instagram"
   | "telegram"
   | "steam"
-  | "douban";
+  | "douban"
+  | "chatgpt";
 
 export type CheckPhoneManifest = {
   characterId: string;
@@ -1134,7 +1135,8 @@ export type CheckPhonePromptSecondaryTag =
   | "instagram"
   | "telegram"
   | "steam"
-  | "douban";
+  | "douban"
+  | "chatgpt";
 
 export type CheckPhoneTagProfile = {
   id: string;
@@ -1172,6 +1174,7 @@ export const CHECKPHONE_OPTIONAL_POOL_APP_IDS: CheckPhoneAppId[] = [
   "telegram",
   "steam",
   "douban",
+  "chatgpt",
 ];
 
 export const CHECKPHONE_TOP_APP_COUNT = 12;
@@ -1200,6 +1203,7 @@ export const CHECKPHONE_APP_SPECS: Record<CheckPhoneAppId, CheckPhoneAppSpec> = 
   instagram: { id: "instagram", label: "Instagram", englishLabel: "Instagram" },
   telegram: { id: "telegram", label: "Telegram", englishLabel: "Telegram" },
   steam: { id: "steam", label: "游戏库", englishLabel: "Game Library" },
+  chatgpt: { id: "chatgpt", label: "ChatGPT", englishLabel: "ChatGPT" },
   douban: { id: "douban", label: "豆瓣", englishLabel: "Douban" },
 };
 
@@ -1232,6 +1236,7 @@ const CHECKPHONE_APP_PROMPT_TAGS: Record<CheckPhoneAppId, Exclude<CheckPhoneProm
   instagram: "instagram",
   telegram: "telegram",
   steam: "steam",
+  chatgpt: "chatgpt",
   douban: "douban",
 };
 
@@ -1259,6 +1264,7 @@ export const CHECKPHONE_PROMPT_SECONDARY_TAG_LABELS: Record<CheckPhonePromptSeco
   instagram: CHECKPHONE_APP_SPECS.instagram.label,
   telegram: CHECKPHONE_APP_SPECS.telegram.label,
   steam: CHECKPHONE_APP_SPECS.steam.label,
+  chatgpt: CHECKPHONE_APP_SPECS.chatgpt.label,
   douban: CHECKPHONE_APP_SPECS.douban.label,
 };
 

@@ -1,11 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { RotateCcw, X } from "lucide-react";
-import { CustomStatusFrame } from "@/components/chat/custom-status-frame";
+import { VnStatusContent } from "./vn-status-content";
 import {
   DEFAULT_VN_STATUS_CONFIG,
-  parseVnStatusRaw,
   type VnStatusConfig,
   type VnStatusMode,
 } from "@/lib/vn-status-region";
@@ -22,10 +21,7 @@ export function VnStatusSettings({
   const [draft, setDraft] = useState<VnStatusConfig>({ ...initial });
   const [previewHtml, setPreviewHtml] = useState(initial.renderHtml);
   const [previewCss, setPreviewCss] = useState(initial.css);
-  const parsed = useMemo(() => parseVnStatusRaw(draft.previewRaw), [draft.previewRaw]);
-  const bars = parsed.fields.filter(field => field.kind === "bar");
-  const chips = parsed.fields.filter(field => field.kind === "text");
-  const custom = draft.mode === "custom" && previewHtml.trim().length > 0;
+
 
   const update = (patch: Partial<VnStatusConfig>) => setDraft(current => ({ ...current, ...patch }));
   const setMode = (mode: VnStatusMode) => update({ mode });
@@ -114,26 +110,7 @@ export function VnStatusSettings({
             </button>
           </div>
           <div className="vn-status-preview">
-            {custom ? (
-              <CustomStatusFrame html={previewHtml} raw={draft.previewRaw} css={previewCss} title="状态浮窗预览" />
-            ) : (
-              <div className="vn-status-native is-preview">
-                {bars.map(field => (
-                  <div className="vn-status-bar-row" key={field.key}>
-                    <span>{field.key}</span>
-                    <i><b style={{ width: `${field.numeric ?? 0}%` }} /></i>
-                    <em>{Math.round(field.numeric ?? 0)}</em>
-                  </div>
-                ))}
-                {chips.length > 0 ? (
-                  <div className="vn-status-chips">
-                    {chips.map(field => <span key={field.key}>{field.key.replace("状态", "")} · {field.value}</span>)}
-                  </div>
-                ) : null}
-                {parsed.inner ? <p className="vn-status-inner">“{parsed.inner}”</p> : null}
-                {!bars.length && !chips.length && !parsed.inner ? <p className="vn-status-empty">等待状态</p> : null}
-              </div>
-            )}
+            <VnStatusContent config={{ ...draft, renderHtml: previewHtml, css: previewCss }} raw={draft.previewRaw} />
           </div>
         </div>
 

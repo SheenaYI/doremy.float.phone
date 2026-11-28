@@ -1203,7 +1203,7 @@
   background: rgba(255, 255, 255, .035);
 }
 
-.vn-status-native.is-preview {
+.vn-status-native {
   border: 0;
   padding: 2px;
   box-shadow: none;
@@ -1744,7 +1744,7 @@
 /* Keep the dialogue near its original height and scroll only its content.
    The name plate extends above the frame, outside the scrolling region. */
 .vn-dialogue {
-  --vn-dialogue-clearance: clamp(76px, 22dvh, 200px);
+  --vn-dialogue-clearance: clamp(156px, 26dvh, 200px);
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--vn-dialogue-clearance));
   padding: 18px 16px 0;
   max-height: calc(100% - var(--page-header-safe-top, 48px) - 64px - env(safe-area-inset-bottom, 0px) - var(--vn-dialogue-clearance));
@@ -1761,11 +1761,11 @@
 }
 .vn-dialogue-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
 .vn-name { max-width: calc(100% - 40px); overflow-wrap: anywhere; }
-.vn-status-drawer { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 44px; width: 100%; color: var(--vn-text-color, #f4eee6); background: var(--vn-box-bg); border: 1px solid var(--vn-box-border); border-radius: 0 0 var(--vn-box-radius) var(--vn-box-radius); overflow: hidden; }
+.vn-status-drawer { position: absolute; top: 100%; left: 16px; right: 16px; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 44px; width: auto; color: var(--vn-text-color, #f4eee6); background: var(--vn-box-bg); border: 1px solid var(--vn-box-border); border-radius: 0 0 var(--vn-box-radius) var(--vn-box-radius); overflow: hidden; }
 .vn-status-drawer-heading { flex-shrink: 0; display: flex; min-height: 44px; align-items: stretch; }
 .vn-status-drawer-heading button { color: inherit; background: transparent; border: 0; min-height: 44px; min-width: 44px; padding: 6px 12px; display: flex; gap: 8px; align-items: center; }
 .vn-status-drawer-heading button:first-child { flex: 1; justify-content: space-between; font-size: 12px; }
-.vn-status-drawer-body { min-height: 0; flex: 0 1 auto; max-height: min(20dvh, 150px); overflow: auto; overscroll-behavior: contain; padding: 8px 12px; font-size: 12px; }
+.vn-status-drawer-body { min-height: 0; flex: 0 1 auto; max-height: max(0px, calc(var(--vn-dialogue-clearance) - 108px)); overflow: auto; overscroll-behavior: contain; padding: 8px 12px; font-size: 12px; }
 .vn-status-drawer-field { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 5px 0; }
 .vn-status-drawer-field progress { width: 80px; height: 5px; }
 .vn-map { font-size: calc(13px * var(--app-text-scale, 1)); line-height: 1.5; color:var(--vn-text-color, #f2ede7); background:var(--vn-ui-panel, #191b23); display:flex; flex-direction:column; min-height:0; }
@@ -1802,3 +1802,12 @@
 .vn-round-narration { padding:6px 10px; }
 .vn-tool-panel pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; }
 .vn-map button:focus-visible, .vn-tool-panel button:focus-visible, .vn-status-drawer button:focus-visible { outline:2px solid #d5b98e; outline-offset:2px; }
+
+/* Shared status content follows the active VN palette in both contexts. */
+.vn-status-native { color: var(--vn-text-color); }
+.vn-status-bar-row > span, .vn-status-bar-row > em, .vn-status-chips > span, .vn-status-inner, .vn-status-empty { color: inherit; }
+.vn-status-bar-row > span, .vn-status-inner, .vn-status-empty { opacity: .78; }
+.vn-status-bar-row > i { background: var(--vn-ui-input); }
+.vn-status-bar-row > i > b { background: var(--vn-accent, currentColor); }
+.vn-status-chips > span { background: var(--vn-ui-input); border-color: var(--vn-box-border); }
+.vn-status-inner { border-color: var(--vn-box-border); }

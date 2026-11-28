@@ -29,7 +29,7 @@ export type IconId =
   | "worldbuilder"
   | "realitybridge"
   | "qa"
-  | "mixology" | "archive" | "watchtogether" | "callstats" | "memo";
+  | "mixology" | "archive" | "watchtogether" | "callstats" | "memo" | "wallet";
 
 // 桌面文件夹：以 folder: 前缀的 id 伪装成图标占一个格子参与拖拽/换页，
 // 内容（名字 + 成员图标）另存 DesktopFolderMap。文件夹不允许进 dock。
@@ -69,7 +69,7 @@ export const PAGE_2_DEFAULT: IconId[] = [
 ];
 
 // 第三页默认图标：右半边 2×2 排布（左半边留给日历组件），位置见 createDefaultDesktopIconLayout
-export const PAGE_3_DEFAULT: IconId[] = ["worldbuilder", "qa", "resource_hub", "realitybridge", "mixology"];
+export const PAGE_3_DEFAULT: IconId[] = ["worldbuilder", "qa", "resource_hub", "realitybridge", "mixology", "wallet"];
 
 export const DOCK_DEFAULT: IconId[] = ["settings", "theme", "resources", "characters"];
 
@@ -79,6 +79,7 @@ export const ICONS: Record<IconId, IconMeta> = {
   memo: { id: "memo", label: "备忘录", tone: "var(--c-icon-amber)", placeholder: false },
   archive: { id: "archive", label: "档案室", tone: "var(--c-icon-teal)", placeholder: false },
   watchtogether: { id: "watchtogether", label: "一起看", tone: "var(--c-icon-sage)", placeholder: false },
+  wallet: { id: "wallet", label: "钱包", tone: "var(--c-icon-amber)", placeholder: false },
   callstats: { id: "callstats", label: "通话统计", tone: "var(--c-icon-teal)", placeholder: false },
   chat: { id: "chat", label: "\u804a\u5929", tone: "var(--c-icon-green)", placeholder: false },
   diary: { id: "diary", label: "手记", tone: "var(--c-icon-violet)", placeholder: false },

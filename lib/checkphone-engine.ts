@@ -1,3 +1,5 @@
+import { CHECKPHONE_CHATGPT_PROMPT, normalizeChatGptPayload, type CheckPhoneChatGptPayload } from "./checkphone-chatgpt";
+import { buildCharacterLedgerAssetsPayload } from "./economy/character-ledger";
 import { loadCharacters } from "./character-storage";
 import { normalizeBilingualTextInput, splitBilingualText } from "./bilingual-text";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
@@ -135,7 +137,7 @@ async function buildCheckPhoneManifestMessages(
     retrieveCoreMemoriesForPrompt(characterId, memConfig).catch(() => null),
   ]);
 
-  return assemblePromptPayload({
+  const messages = assemblePromptPayload({
     character,
     history: [],
     preset,
@@ -155,6 +157,8 @@ async function buildCheckPhoneManifestMessages(
       settings.bilingualTranslationPrompt,
     ),
   });
+  messages.push({ role: "system", content: `当前可选应用池：${formatCheckPhoneOptionalPoolText()}。仍然按人设从中选择 8 个可选应用，固定应用和 DOCK 不变。` });
+  return messages;
 }
 
 const CHECKPHONE_COMMON_TEXT_FIELD_KEYS = [
@@ -435,6 +439,11 @@ export function formatCheckPhoneManifestSummary(manifest: CheckPhoneManifest): s
 export const CHECKPHONE_MANIFEST_OPTIONAL_POOL_TEXT = formatCheckPhoneOptionalPoolText();
 
 function formatSnapshotSummary(payload: unknown): string {
+  if (payload && typeof payload === "object" && "conversations" in payload) {
+    const normalized = normalizeChatGptPayload(payload);
+    if (normalized) return normalized.conversations.map(item => `${item.title}：${item.messages.find(message => message.role === "user")?.content.slice(0, 100) || ""}`).join("\n");
+  }
+
   if (!payload || typeof payload !== "object") return "";
   const record = payload as Record<string, unknown>;
   if (Array.isArray(record.notes)) {
@@ -1221,6 +1230,9 @@ async function buildCheckPhoneAppMessages(
       settings.bilingualTranslationPrompt,
     ),
   });
+  if (batchAppIds.includes("chatgpt") && !preset?.prompts.some(item => item.identifier === "checkphone_chatgpt" && item.enabled !== false && preset.prompt_order?.find(order => order.identifier === item.identifier)?.enabled !== false)) {
+    messages.push({ role: "system", content: CHECKPHONE_CHATGPT_PROMPT.replaceAll("{{char}}", character.name).replaceAll("{{user}}", userIdentity?.name || "用户") });
+  }
   if (batchAppIds.length > 1) {
     messages.push({
       role: "system",
@@ -5485,36 +5497,17 @@ export async function generateCheckPhoneAssets(
   previousPayload?: CheckPhoneAssetsPayload | null,
   previousUpdatedAt?: string,
 ): Promise<{ payload: CheckPhoneAssetsPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
-  const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { payload: null, summary: "", error: "未找到可用的 API 配置", debugRawOutput: "" };
-
-  try {
-    const messages = await buildCheckPhoneAppMessages(characterId, "assets", preset, worldBooks, regexes, {
-      snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "",
-      lastRefreshAt: previousUpdatedAt ?? "",
-    });
-    const rawOutput = await sendLLMRequest(
-      apiConfig,
-      preset,
-      messages,
-      regexes,
-      { characterName: loadCharacters().find((item) => item.id === characterId)?.name },
-      { skipOutputRegex: true, appId: "checkphone_assets" },
-    );
-
-    if (!rawOutput?.trim()) return { payload: null, summary: "", error: "LLM 返回为空", debugRawOutput: rawOutput ?? "" };
-    const { parsed } = parseAssetsBlockPayload(rawOutput);
-    const payload = normalizeAssetsPayload(parsed);
-    if (!payload) return { payload: null, summary: "", error: "无法解析资产内容", debugRawOutput: rawOutput };
-    return {
-      payload,
-      summary: formatSnapshotSummary(payload),
-      debugRawOutput: rawOutput,
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "生成失败";
-    return { payload: null, summary: "", error: message, debugRawOutput: "" };
-  }
+  /* 资产页不再用 LLM 编造：角色账本是唯一真相。没有收入就显示空账本，
+     等角色通过经济事件/工具入账。 */
+  const characterName = loadCharacters().find(item => item.id === characterId)?.name || "角色";
+  const ledgerPayload = buildCharacterLedgerAssetsPayload(characterId, characterName);
+  void previousPayload;
+  void previousUpdatedAt;
+  return {
+    payload: ledgerPayload,
+    summary: ledgerPayload.headerSubtitle,
+    debugRawOutput: "",
+  };
 }
 
 function normalizePhonePayload(payload: unknown): CheckPhonePhonePayload | null {
@@ -8128,6 +8121,9 @@ function parseCheckPhoneBatchAppOutput(
   let payload: unknown | null = null;
 
   switch (appId) {
+    case "chatgpt":
+      payload = normalizeChatGptPayload(parseCheckPhoneJson(rawOutput).parsed);
+      break;
     case "notes":
       parsed = parseNotesBlockPayload(rawOutput).parsed;
       payload = normalizeNotesPayload(parsed);
@@ -8235,15 +8231,30 @@ function parseCheckPhoneBatchAppOutput(
  * One request generates up to four app payloads. Each app keeps its existing
  * prompt contract and parser; only the network/model round trip is shared.
  */
+export async function generateCheckPhoneChatGpt(characterId: string, previousPayload?: CheckPhoneChatGptPayload | null, previousUpdatedAt?: string): Promise<{ payload: CheckPhoneChatGptPayload | null; summary: string; error?: string; debugRawOutput?: string }> {
+  const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
+  if (!apiConfig) return { payload: null, summary: "", error: "未找到可用的 API 配置" };
+  let raw = "";
+  try {
+    const messages = await buildCheckPhoneAppMessages(characterId, "chatgpt", preset, worldBooks, regexes, { snapshotSummary: previousPayload ? formatSnapshotSummary(previousPayload) : "", lastRefreshAt: previousUpdatedAt });
+    raw = await sendLLMRequest(apiConfig, preset, messages, regexes, { characterName: loadCharacters().find(item => item.id === characterId)?.name }, { skipOutputRegex: true, appId: "checkphone_chatgpt" });
+    const payload = normalizeChatGptPayload(parseCheckPhoneJson(raw).parsed);
+    return payload ? { payload, summary: formatSnapshotSummary(payload) } : { payload: null, summary: "", error: "无法解析 ChatGPT 聊天记录", debugRawOutput: raw };
+  } catch (error) { return { payload: null, summary: "", error: error instanceof Error ? error.message : "生成失败", debugRawOutput: raw }; }
+}
+
 export async function generateCheckPhoneAppBatch(
   characterId: string,
   requestedAppIds: CheckPhoneAppId[],
 ): Promise<{ items: CheckPhoneBatchItem[]; error?: string; debugRawOutput?: string }> {
-  const appIds = uniqueAppIds(requestedAppIds).slice(0, 4);
-  if (appIds.length === 0) return { items: [], error: "请至少选择一个应用" };
+  const selected = uniqueAppIds(requestedAppIds).slice(0, 4);
+  if (selected.length === 0) return { items: [], error: "请至少选择一个应用" };
+  const localItems: CheckPhoneBatchItem[] = selected.includes("assets") ? [{ appId: "assets", ...await generateCheckPhoneAssets(characterId) }] : [];
+  const appIds: CheckPhoneAppId[] = selected.filter(id => id !== "assets");
+  if (!appIds.length) return { items: localItems };
 
   const { apiConfig, preset, worldBooks, regexes } = resolveCheckPhoneConfigs(characterId);
-  if (!apiConfig) return { items: [], error: "未找到可用的 API 配置" };
+  if (!apiConfig) return { items: localItems, error: "未找到可用的 API 配置" };
 
   try {
     const snapshots = await Promise.all(appIds.map((appId) => loadPhoneSnapshot(characterId, appId)));
@@ -8267,11 +8278,11 @@ export async function generateCheckPhoneAppBatch(
       { characterName },
       { skipOutputRegex: true, appId: "checkphone_batch" },
     );
-    if (!rawOutput?.trim()) return { items: [], error: "LLM 返回为空", debugRawOutput: rawOutput ?? "" };
+    if (!rawOutput?.trim()) return { items: localItems, error: "LLM 返回为空", debugRawOutput: rawOutput ?? "" };
 
     if (appIds.length === 1) {
       return {
-        items: [parseCheckPhoneBatchAppOutput(appIds[0], rawOutput, characterId, characterName)],
+        items: [...localItems, parseCheckPhoneBatchAppOutput(appIds[0], rawOutput, characterId, characterName)],
         debugRawOutput: rawOutput,
       };
     }
@@ -8288,9 +8299,9 @@ export async function generateCheckPhoneAppBatch(
         ? parseCheckPhoneBatchAppOutput(appId, section, characterId, characterName)
         : { appId, payload: null, summary: "", error: `返回中缺少${CHECKPHONE_APP_SPECS[appId].label}分区` };
     });
-    return { items, debugRawOutput: rawOutput };
+    return { items: [...localItems, ...items], debugRawOutput: rawOutput };
   } catch (error) {
     const message = error instanceof Error ? error.message : "批量生成失败";
-    return { items: [], error: message, debugRawOutput: "" };
+    return { items: localItems, error: message, debugRawOutput: "" };
   }
 }

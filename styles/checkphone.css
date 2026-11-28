@@ -19971,3 +19971,29 @@
 .cp-scroll-guard > * {
   flex-shrink: 0;
 }
+
+/* Check-phone's simulated AI history. No styles leak into ordinary chat. */
+.cp-chatgpt-module { height:100%; min-height:0; display:flex; flex-direction:column; background:var(--c-page-body-bg, #f7f7f5); color:var(--c-text-title, #242624); font-size:13px; }
+.cp-chatgpt-header { flex-shrink:0; display:flex; align-items:center; gap:6px; padding:var(--cp-appbar-safe-top, 48px) 12px 10px; border-bottom:1px solid var(--c-border, #ddd); }
+.cp-chatgpt-header h1 { flex:1; min-width:0; margin:0; font-size:17px; font-weight:600; }
+.cp-chatgpt-header button { width:44px; height:44px; flex-shrink:0; display:grid; place-items:center; border:0; border-radius:12px; color:inherit; background:transparent; cursor:pointer; }
+.cp-chatgpt-header button:disabled, .cp-chatgpt-empty button:disabled { opacity:.45; cursor:default; }
+.cp-chatgpt-module button:focus-visible { outline:2px solid #208471; outline-offset:2px; }
+.cp-chatgpt-header button:hover, .cp-chatgpt-thread:hover { background:var(--c-card, #eceeec); }
+.cp-chatgpt-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:16px 18px calc(env(safe-area-inset-bottom, 0px) + 24px); scrollbar-color:#89968f transparent; }
+.cp-chatgpt-scroll h2 { font-size:16px; line-height:1.5; overflow-wrap:anywhere; margin:8px 0 20px; }
+.cp-chatgpt-caption { margin:0 0 18px; font-size:12px; line-height:1.6; opacity:.75; }
+.cp-chatgpt-thread { display:flex; align-items:center; gap:12px; width:100%; min-height:66px; padding:12px 8px; text-align:left; border:0; border-bottom:1px solid var(--c-border, #ddd); background:transparent; color:inherit; cursor:pointer; }
+.cp-chatgpt-thread > span { min-width:0; }
+.cp-chatgpt-thread > svg { flex-shrink:0; }
+.cp-chatgpt-thread strong, .cp-chatgpt-thread small { display:block; overflow-wrap:anywhere; }
+.cp-chatgpt-thread strong { font-size:14px; font-weight:500; line-height:1.5; }
+.cp-chatgpt-thread small { margin-top:4px; font-size:11px; opacity:.75; }
+.cp-chatgpt-messages { display:flex; flex-direction:column; gap:24px; }
+.cp-chatgpt-messages article { max-width:100%; line-height:1.75; white-space:pre-wrap; overflow-wrap:anywhere; }
+.cp-chatgpt-messages article[data-role="user"] { align-self:flex-end; max-width:92%; padding:12px 15px; border-radius:16px 16px 4px 16px; background:var(--c-card, #e9edea); }
+.cp-chatgpt-speaker { display:block; margin-bottom:6px; font-size:11px; font-weight:600; opacity:.75; }
+.cp-chatgpt-empty { padding:48px 8px; display:flex; flex-direction:column; align-items:center; text-align:center; line-height:1.7; }
+.cp-chatgpt-empty h2 { margin:16px 0 0; }
+.cp-chatgpt-empty p { max-width:25em; opacity:.75; }
+.cp-chatgpt-empty button { min-height:44px; padding:10px 18px; background:#20745f; color:#fff; border:0; border-radius:12px; cursor:pointer; }

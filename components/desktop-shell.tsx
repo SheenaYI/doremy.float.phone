@@ -46,6 +46,7 @@ import { MascotPreviewHost } from "@/components/mascot/mascot-preview-host";
 import { useMusicControlsOptional } from "@/lib/music-context";
 import type { ResourceSubPage } from "@/components/phone-resources-app";
 const PhoneResourcesApp = dynamic(() => loadAppModule("@/components/phone-resources-app", () => import("@/components/phone-resources-app")).then(m => m.PhoneResourcesApp));
+const WalletApp = dynamic(() => loadAppModule("@/components/wallet-app", () => import("@/components/wallet-app")).then(m => m.WalletApp));
 const CheckPhoneApp = dynamic(() => loadAppModule("@/components/checkphone/checkphone-app", () => import("@/components/checkphone/checkphone-app")).then(m => m.CheckPhoneApp));
 const ShoppingApp = dynamic(() => loadAppModule("@/components/shopping/shopping-app", () => import("@/components/shopping/shopping-app")).then(m => m.ShoppingApp));
 const GameHubApp = dynamic(() => loadAppModule("@/components/game/game-hub-app", () => import("@/components/game/game-hub-app")).then(m => m.GameHubApp));
@@ -1884,6 +1885,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   useEffect(() => {
     let cancelled = false;
     let servicesStarted = false;
+    let stopEconomy: (() => void) | undefined;
     let cleanupWeixinCloudRealtimeSync: (() => void) | null = null;
 
     void (async () => {
@@ -1922,6 +1924,12 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
       startFollowUpService();
       startMomentsService();
       startDiaryEntryTimerService();
+      void Promise.all([import("@/lib/economy/character-income"), import("@/lib/economy/joint-fund-scheduler")]).then(([income, funds]) => {
+        if (cancelled) return;
+        const stopIncome = income.startCharacterIncomeScheduler();
+        const stopFunds = funds.startJointFundScheduler();
+        stopEconomy = () => { stopIncome(); stopFunds(); };
+      }).catch(error => console.warn("[Wallet] scheduler load failed", error));
       const stopWeixinCloudRealtimeSync = startWeixinCloudRealtimeSync();
       servicesStarted = true;
       cleanupWeixinCloudRealtimeSync = stopWeixinCloudRealtimeSync;
@@ -1935,6 +1943,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
 
     return () => {
       cancelled = true;
+      stopEconomy?.();
       cleanupWeixinCloudRealtimeSync?.();
       if (servicesStarted) {
         stopFollowUpService();
@@ -4231,6 +4240,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
         </CustomAppForegroundBoundary>
       );
     }
+
+    if (activeApp === "wallet") return <WalletApp onClose={() => setActiveApp(null)} />;
 
     if (activeApp === "chat") {
       return (

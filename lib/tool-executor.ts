@@ -1,3 +1,8 @@
+import { loadChatSessions } from "./chat-storage";
+import { characterEarn, characterSpend, ensureCharacterLedger, loadCharacterLedger } from "./economy/character-ledger";
+import { createFamilyCardForCharacter, loadFamilyCards, spendWithFamilyCard } from "./economy/family-card";
+import { depositToJointFund, loadJointFundTransactions, loadJointFunds, setJointFundPlanForCharacter } from "./economy/joint-fund";
+import { recordWalletBookkeeping } from "./wallet-storage";
 import { MCP_OAUTH_PENDING_STORAGE_KEY, MCP_OAUTH_CALLBACK_STORAGE_KEY } from "./mcp-oauth-callback-state";
 export { MCP_OAUTH_CALLBACK_STORAGE_KEY, hasPendingMcpOAuthCallback } from "./mcp-oauth-callback-state";
 import type {
@@ -25,7 +30,7 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { AGENT_COMPUTER_CAPABILITY_ID, CHECK_IN_REQUEST_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, DEVICE_ACTION_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MEMO_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, PERCEPTION_READ_CAPABILITY_ID, PHONE_WIDGET_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, SYSTEM_CALENDAR_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { CHARACTER_ECONOMY_CAPABILITY_ID, AGENT_COMPUTER_CAPABILITY_ID, CHECK_IN_REQUEST_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, DEVICE_ACTION_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MEMO_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, PERCEPTION_READ_CAPABILITY_ID, PHONE_WIDGET_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, SYSTEM_CALENDAR_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
 import {
     checkQueryCooldown,
     describeStatusByFocus,
@@ -828,7 +833,7 @@ async function executeMemoTool(call: ToolCall, context?: ToolExecutionContext): 
             return { name: call.name, success: true, data: rows.length ? rows.map(n => `noteId=${n.id}；标题=${n.title}；摘要=${n.body.slice(0,100)}；标签=${n.tags.join("、")}；来源=${n.owner.type==="user"?"用户分享（只读）":"我的档案"}`).join("\n") : "没有找到相关备忘录。" };
         }
         if (call.name === "阅读备忘录") {
-            const n = all.find(x => x.id === noteId); if (!n) return { name: call.name, success: false, error: "备忘录不存在或未向你分享" };
+            const n = [...own.notes, ...shared].find(x => x.id === noteId && !x.deletedAt); if (!n) return { name: call.name, success: false, error: "备忘录不存在或未向你分享" };
             return { name: call.name, success: true, data: `标题：${n.title}\n正文：\n${n.body}\n待办：\n${n.todos.map(t=>(t.done?"[x] ":"[ ] ")+t.text).join("\n")}` };
         }
         if (call.name === "新建备忘录") {
@@ -842,7 +847,21 @@ async function executeMemoTool(call: ToolCall, context?: ToolExecutionContext): 
         if (call.name === "修改备忘录") {
             const n = own.notes.find(x => x.id === noteId && !x.deletedAt); if (!n) return { name: call.name, success: false, error: "只能修改自己的备忘录；用户分享内容只读。" };
             const nextBody = call.args?.body === undefined ? n.body : call.args?.append === true ? n.body + "\n" + String(call.args.body) : String(call.args.body);
-            const updated = await memo.saveMemoNote(owner, { ...n, title: call.args?.title === undefined ? n.title : String(call.args.title), body: nextBody });
+            const patch: Partial<typeof n> = {};
+            if (call.args?.tags !== undefined) {
+                if (!Array.isArray(call.args.tags) || !call.args.tags.every(tag => typeof tag === "string")) throw new Error("tags 必须是字符串数组");
+                patch.tags = call.args.tags.map(tag => String(tag).trim()).filter(Boolean).slice(0, 20);
+            }
+            if (call.args?.folderId !== undefined) {
+                if (call.args.folderId !== null && typeof call.args.folderId !== "string") throw new Error("folderId 必须是档案盒 ID 或 null");
+                patch.folderId = call.args.folderId as string | null;
+            }
+            for (const key of ["pinned", "archived"] as const) {
+                if (call.args?.[key] === undefined) continue;
+                if (typeof call.args[key] !== "boolean") throw new Error(`${key} 必须是布尔值`);
+                patch[key] = call.args[key];
+            }
+            const updated = await memo.saveMemoNote(owner, { ...n, ...patch, title: call.args?.title === undefined ? n.title : String(call.args.title), body: nextBody });
             return { name: call.name, success: true, data: `已更新：${updated.title}` };
         }
         if (call.name === "整理待办") {
@@ -889,6 +908,7 @@ async function executeMemoTool(call: ToolCall, context?: ToolExecutionContext): 
 
 async function executeInternalTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult | null> {
     if (["翻看备忘录","阅读备忘录","新建备忘录","修改备忘录","整理待办","整理档案盒","翻阅归档","删除备忘录","完成备忘录维护"].includes(call.name)) return executeMemoTool(call, context);
+    if (isCharacterEconomyToolName(call.name)) return executeCharacterEconomyTool(call, context);
     if (isNoteWallToolName(call.name)) return executeNoteWallTool(call, context);
     if (isMusicControlToolName(call.name)) return executeMusicControlTool(call, context);
     if (isCalendarToolName(call.name)) return executeCalendarTool(call, context);
@@ -2282,6 +2302,154 @@ async function executeToolboxManagementTool(call: ToolCall): Promise<ToolResult>
             error: message,
             userNotice: `${call.name}失败：${message}`,
         };
+    }
+}
+
+function isCharacterEconomyToolName(name: string): boolean {
+    return name === "记录角色收入" || name === "记录角色支出" || name === "查看角色账本"
+        || name === "查看亲属卡" || name === "使用亲属卡" || name === "开亲属卡"
+        || name === "查看共同小金库" || name === "存入共同小金库" || name === "设置小金库定期存款" || name === "帮我记账";
+}
+
+async function executeCharacterEconomyTool(call: ToolCall, context?: ToolExecutionContext): Promise<ToolResult> {
+    const capability = getInternalCapability(CHARACTER_ECONOMY_CAPABILITY_ID);
+    if (!capability || !capability.enabled || capability.mode === "off") {
+        return { name: call.name, success: false, error: "角色收支能力未启用", continueConversation: false, persistToHistory: false, userNotice: "角色收支能力未启用" };
+    }
+    const characterId = context?.characterId;
+    if (!characterId) {
+        return { name: call.name, success: false, error: "缺少角色上下文", continueConversation: false, persistToHistory: false };
+    }
+    try {
+        if (call.name === "帮我记账") {
+            const direction = String(call.args?.direction || "").trim();
+            if (direction !== "income" && direction !== "expense") throw new Error("请明确这笔是收入还是支出");
+            const amount = Number(call.args?.amount);
+            const title = String(call.args?.title || "").trim();
+            if (!Number.isFinite(amount) || amount <= 0 || !title) throw new Error("需要有效金额和用途/来源");
+            const category = String(call.args?.category || "其他").trim() || "其他";
+            const result = recordWalletBookkeeping({
+                direction,
+                amount,
+                title,
+                category,
+                note: String(call.args?.note || "").trim(),
+                occurredAt: call.args?.occurredAt ? String(call.args.occurredAt) : undefined,
+                reference: call.args?.reference ? String(call.args.reference) : undefined,
+            });
+            if (!result.ok) throw new Error(result.error || "用户钱包记账失败");
+            return {
+                name: call.name,
+                success: true,
+                data: `已为用户记下一笔${direction === "income" ? "收入" : "支出"}：¥${amount} · ${category} · ${title}。用户钱包余额 ¥${result.state.balance}`,
+                userNotice: `帮你记了一笔${direction === "income" ? "收入" : "支出"}：${title} · ¥${amount}`,
+            };
+        }
+        if (call.name === "记录角色收入") {
+            const amount = Number(call.args?.amount);
+            const note = String(call.args?.note || "").trim();
+            if (!Number.isFinite(amount) || amount <= 0) throw new Error("收入金额必须是正数");
+            if (!note) throw new Error("收入需要写清来源");
+            const category = String(call.args?.category || "其他").trim() || "其他";
+            const ledger = characterEarn(characterId, amount, category, note, call.args?.ref ? String(call.args.ref) : undefined);
+            return { name: call.name, success: true, data: `收入 ¥${amount}（${category}）已记账，余额 ¥${ledger.balance}`, userNotice: `记了一笔收入：${note} · ¥${amount}` };
+        }
+        if (call.name === "记录角色支出") {
+            const amount = Number(call.args?.amount);
+            const note = String(call.args?.note || "").trim();
+            if (!Number.isFinite(amount) || amount <= 0) throw new Error("支出金额必须是正数");
+            if (!note) throw new Error("支出需要写清用途");
+            const category = String(call.args?.category || "其他").trim() || "其他";
+            const ledger = characterSpend(characterId, amount, category, note, call.args?.ref ? String(call.args.ref) : undefined);
+            return { name: call.name, success: true, data: `支出 ¥${amount}（${category}）已记账，余额 ¥${ledger.balance}`, userNotice: `记了一笔支出：${note} · ¥${amount}` };
+        }
+        if (call.name === "查看亲属卡") {
+            const cards = loadFamilyCards().filter(card => card.issuerId === characterId || card.beneficiaryId === characterId);
+            return { name: call.name, success: true, data: cards.length ? cards.map(card => `${card.id} · ${card.label} · ${card.issuerType === "user" ? "用户给你" : "你给用户"} · 额度 ¥${card.monthlyLimit} · 已用 ¥${card.usedThisPeriod} · ${card.status === "active" ? "生效" : "暂停"}`).join("\n") : "现在没有和你相关的亲属卡", userNotice: cards.length ? "看了看亲属卡" : "没有亲属卡" };
+        }
+        if (call.name === "使用亲属卡") {
+            const cardId = String(call.args?.cardId || "").trim();
+            const amount = Number(call.args?.amount);
+            const title = String(call.args?.title || "").trim();
+            if (!cardId || !Number.isFinite(amount) || amount <= 0 || !title) throw new Error("需要 cardId、amount 和 title");
+            const card = loadFamilyCards().find(item => item.id === cardId);
+            if (!card) throw new Error("找不到这张亲属卡");
+            if (card.beneficiaryType !== "character" || card.beneficiaryId !== characterId) throw new Error("这张亲属卡不是给你的");
+            const result = spendWithFamilyCard(cardId, amount, title, String(call.args?.detail || title), "角色消费");
+            if (!result.ok) throw new Error(result.error || "亲属卡消费失败");
+            return { name: call.name, success: true, data: `已用亲属卡 ${cardId} 消费 ¥${amount}，本月已用 ¥${result.card?.usedThisPeriod}`, userNotice: `用亲属卡付了「${title}」 ¥${amount}` };
+        }
+        if (call.name === "开亲属卡") {
+            const label = String(call.args?.label || "").trim();
+            const monthlyLimit = Number(call.args?.monthlyLimit);
+            if (!label) throw new Error("需要卡名 label");
+            if (!Number.isFinite(monthlyLimit) || monthlyLimit <= 0) throw new Error("月额度必须是正数");
+            const resetDay = Number(call.args?.resetDay);
+            const card = createFamilyCardForCharacter(characterId, {
+                label,
+                monthlyLimit,
+                resetDay: Number.isFinite(resetDay) ? resetDay : 1,
+            });
+            return {
+                name: call.name,
+                success: true,
+                data: `已给用户开亲属卡「${card.label}」，每月额度 ¥${card.monthlyLimit}，卡 id=${card.id}。用户购物时可以选这张卡，消费从你的角色账本扣。`,
+                userNotice: `给你开了一张亲属卡「${card.label}」· 每月 ¥${card.monthlyLimit}`,
+            };
+        }
+        if (call.name === "查看共同小金库") {
+            const funds = loadJointFunds().filter(fund => fund.characterId === characterId);
+            const lines = funds.map(fund => {
+                const txs = loadJointFundTransactions(fund.id).slice(0, 5).map(tx => `${tx.memberType === "user" ? "用户" : "你"}${tx.kind === "deposit" ? "存入" : "取出"} ¥${tx.amount} · ${tx.note}`);
+                return `${fund.id} · ${fund.name} · 状态：${fund.status === "completed" ? "目标已达成" : fund.status === "paused" ? "已暂停" : "进行中"} · 目标 ¥${fund.goalAmount} · 已攒 ¥${fund.balance}\n${txs.join("\n")}`;
+            });
+            return { name: call.name, success: true, data: lines.length ? lines.join("\n\n") : "现在没有共同小金库", userNotice: lines.length ? "看了看共同小金库" : "没有共同小金库" };
+        }
+        if (call.name === "存入共同小金库") {
+            const fundId = String(call.args?.fundId || "").trim();
+            const amount = Number(call.args?.amount);
+            if (!fundId || !Number.isFinite(amount) || amount <= 0) throw new Error("需要 fundId 和 amount");
+            const fund = loadJointFunds().find(item => item.id === fundId);
+            if (!fund || fund.characterId !== characterId) throw new Error("这个小金库不是你和用户的");
+            const result = depositToJointFund(fundId, "character", characterId, amount, String(call.args?.note || "角色存入"));
+            if (!result.ok) throw new Error(result.error || "存入失败");
+            return { name: call.name, success: true, data: `已存入 ¥${amount}，小金库余额 ¥${result.fund?.balance}`, userNotice: `往共同小金库存了 ¥${amount}` };
+        }
+        if (call.name === "设置小金库定期存款") {
+            const session = context?.sessionId ? loadChatSessions().find(item => item.id === context.sessionId) : undefined;
+            if (context?.appId !== "chat" || context.sourceEngine !== "chat" || !session || session.isGroup || session.contactId !== characterId) {
+                throw new Error("请在与自己的私聊中设置定期存款，方便目标完成后回来询问你。");
+            }
+            const fundId = String(call.args?.fundId || "").trim();
+            const cadence = String(call.args?.cadence || "").trim();
+            const amount = Number(call.args?.amount);
+            if (!fundId || !["daily", "weekly", "monthly"].includes(cadence) || !Number.isFinite(amount) || amount <= 0) {
+                throw new Error("需要有效的小金库、定期频率和每次存入金额");
+            }
+            const fund = loadJointFunds().find(item => item.id === fundId && item.characterId === characterId && item.status === "active");
+            if (!fund) throw new Error("只能为你自己参与且仍在进行中的小金库设置定期存款");
+            const plan = setJointFundPlanForCharacter(characterId, { fundId, cadence: cadence as "daily" | "weekly" | "monthly", amount, sessionId: session.id });
+            if (!plan) throw new Error("定期存款计划设置失败");
+            const cadenceLabel = cadence === "daily" ? "每天" : cadence === "weekly" ? "每周" : "每月";
+            return {
+                name: call.name,
+                success: true,
+                data: `已设置「${fund.name}」定期存款：${cadenceLabel}存入 ¥${amount}，从你的角色账本扣款。目标达成后计划会自动停止；如果还有其他进行中的小金库，会再问你是否要更换目标。`,
+                userNotice: `为「${fund.name}」设置了${cadenceLabel}定期存入 ¥${amount}`,
+            };
+        }
+        const limit = Math.max(1, Math.min(100, Number(call.args?.limit) || 20));
+        const ledger = ensureCharacterLedger(characterId);
+        const latest = loadCharacterLedger(characterId);
+        const lines = (latest?.transactions || []).slice(-limit).reverse().map(tx => `${tx.amount > 0 ? "+" : "-"}¥${Math.abs(tx.amount)} · ${tx.category} · ${tx.note} · 余额 ¥${tx.balanceAfter}`);
+        return {
+            name: call.name,
+            success: true,
+            data: `余额 ¥${ledger.balance}` + "\n" + (lines.length ? lines.join("\n") : "还没有收支记录"),
+            userNotice: `你的余额是 ¥${ledger.balance}`,
+        };
+    } catch (error) {
+        return { name: call.name, success: false, error: error instanceof Error ? error.message : String(error), continueConversation: false, persistToHistory: false, userNotice: "账本没有记上" };
     }
 }
 

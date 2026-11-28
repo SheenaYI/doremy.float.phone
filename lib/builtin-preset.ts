@@ -3,6 +3,7 @@
 // Contains all standard chat functionality entries that were previously hardcoded.
 
 import type { PresetConfig } from "./settings-types";
+import { CHECKPHONE_CHATGPT_PROMPT } from "./checkphone-chatgpt";
 import { getCheckPhonePromptTags } from "./checkphone-config";
 
 export const BUILTIN_PRESET_ID = "builtin_default_v1";
@@ -100,6 +101,7 @@ export function createBuiltinPreset(): PresetConfig {
             { identifier: "checkphone_douyin", enabled: true },
             { identifier: "checkphone_telegram", enabled: true },
             { identifier: "checkphone_steam", enabled: true },
+            { identifier: "checkphone_chatgpt", enabled: true },
             { identifier: "checkphone_x", enabled: true },
             { identifier: "checkphone_youtube", enabled: true },
             { identifier: "checkphone_bilibili", enabled: true },
@@ -1874,6 +1876,11 @@ export function createBuiltinPreset(): PresetConfig {
                 tags: ["add_friend"],
             },
             {
+                identifier: "checkphone_chatgpt",
+                name: "▸ 查手机·ChatGPT", role: "system", content: CHECKPHONE_CHATGPT_PROMPT,
+                injection_position: 0, injection_depth: 0, enabled: true, tags: getCheckPhonePromptTags("chatgpt"),
+            },
+            {
                 identifier: "checkphone_manifest",
                 name: "▸ 查手机·桌面安装清单",
                 role: "system",
@@ -1884,7 +1891,7 @@ export function createBuiltinPreset(): PresetConfig {
                     "固定规则：",
                     "- 底部 DOCK 固定 4 个 app，固定为：phone（电话）、messages（信息）、browser（浏览器）、photos（相册）",
                     "- 上方固定 4 个 app，固定为：chat（聊天）、shopping（购物）、assets（资产）、notes（备忘录）",
-                    "- 还需要从以下候选池中选择 8 个可选 app：reading（阅读）、xiaohongshu（小红书）、takeout（外卖）、weibo（微博）、douyin（抖音）、email（邮箱）、music（音乐）、x（X）、reddit（Reddit）、youtube（YouTube）、bilibili（B站）、instagram（Instagram）、telegram（Telegram）、steam（游戏库）、douban（豆瓣）",
+                    "- 还需要从以下候选池中选择 8 个可选 app：reading（阅读）、xiaohongshu（小红书）、takeout（外卖）、weibo（微博）、douyin（抖音）、email（邮箱）、music（音乐）、x（X）、reddit（Reddit）、youtube（YouTube）、bilibili（B站）、instagram（Instagram）、telegram（Telegram）、steam（游戏库）、douban（豆瓣）、chatgpt（ChatGPT）",
                     "",
                     "请根据{{char}}的人设、性格、生活方式、近期状态、记忆与经历，挑选最符合 ta 手机使用习惯的 8 个可选 app。",
                     "",

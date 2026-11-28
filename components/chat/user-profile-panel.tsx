@@ -23,7 +23,9 @@ import { StickerManager } from "./sticker-manager";
 import { ChatPluginManager } from "./chat-plugin-manager";
 import { ChatPluginPageBoundary } from "./chat-plugin-page-boundary";
 import { GlobalChatInfoSettings } from "./global-chat-info-settings";
-import { WalletPanel } from "./wallet-panel";
+import dynamic from "next/dynamic";
+import { loadAppModule } from "@/lib/app-module-loader";
+const WalletApp = dynamic(() => loadAppModule("@/components/wallet-app", () => import("@/components/wallet-app")).then(module => module.WalletApp));
 import { loadMomentsConfig, saveMomentsConfig, DEFAULT_MOMENTS_CONFIG, type MomentsInteractionConfig, getAllPosts } from "@/lib/moments-storage";
 import { loadChatContacts } from "@/lib/chat-storage";
 import { loadCharacters } from "@/lib/character-storage";
@@ -313,7 +315,7 @@ export function UserProfilePanel({ onClose, className }: UserProfilePanelProps) 
         return <InlineMomentsSettings onBack={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: false })); setShowMomentsSettings(false); }} />;
     }
     if (showWalletPanel) {
-        return <WalletPanel onBack={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: false })); setShowWalletPanel(false); }} />;
+        return <WalletApp onClose={() => { window.dispatchEvent(new CustomEvent("chat-hide-tabbar", { detail: false })); setShowWalletPanel(false); }} />;
     }
 
     return (

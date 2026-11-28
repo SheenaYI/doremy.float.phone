@@ -41,6 +41,7 @@ import {
   mdiHammerWrench,
   mdiGlassCocktail,
   mdiStorefrontOutline,
+  mdiWallet,
 } from "@mdi/js";
 
 type IconGlyphProps = {
@@ -50,6 +51,7 @@ type IconGlyphProps = {
 
 const MDI_PATHS: Record<IconId, string> = {
   memo: mdiNoteTextOutline, archive: mdiArchiveOutline, watchtogether: mdiTelevisionPlay, callstats: mdiChartBar,
+  wallet: mdiWallet,
   settings: mdiCogOutline,
   chat: mdiMessageProcessing,
   diary: mdiBookOpenPageVariant,

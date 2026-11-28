@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { ChevronLeft } from "lucide-react";
 
 type PageShellProps = {
@@ -11,13 +11,15 @@ type PageShellProps = {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  headerClassName?: string;
+  headerStyle?: CSSProperties;
   bodyRef?: Ref<HTMLDivElement>;
 };
 
-export function PageShell({ title = "", onBack, leftAction, rightAction, children, footer, className, bodyRef }: PageShellProps) {
+export function PageShell({ title = "", onBack, leftAction, rightAction, children, footer, className, headerClassName, headerStyle, bodyRef }: PageShellProps) {
   return (
     <div className={`page-shell ${className ?? ""}`}>
-      <header className="page-header" data-ui="header">
+      <header className={`page-header ${headerClassName ?? ""}`} style={headerStyle} data-ui="header">
         <div className="page-header-safe-area" />
         <div className="page-header-content">
           {onBack ? (

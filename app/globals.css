@@ -30,6 +30,9 @@
 @import "../styles/memory.css";
 @import "../styles/vn-editors.css";
 
+@import "../styles/wallet.css";
+@import "../styles/wallet-forms.css";
+
 @theme {
   /* 间距 (4px 基准) */
   --spacing-0_5: 2px;  --spacing-1: 4px;   --spacing-1_5: 6px;

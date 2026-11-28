@@ -7,6 +7,7 @@ const INTERNAL_CAPABILITIES_KEY = "ai_phone_internal_capabilities_v1";
 registerKvMigration(INTERNAL_CAPABILITIES_KEY);
 
 export const MEMORY_WRITE_CAPABILITY_ID = "memory_write";
+export const CHARACTER_ECONOMY_CAPABILITY_ID = "character_economy";
 export const MEMO_CAPABILITY_ID = "memo_archive";
 export const NOTE_WALL_CAPABILITY_ID = "note_wall_service";
 export const MUSIC_CONTROL_CAPABILITY_ID = "music_control";
@@ -45,6 +46,17 @@ export const RESERVED_INTERNAL_TOOL_NAMES: string[] = [
     "稍后主动联系",
     "设置定时醒来",
     "查看全部手机数据",
+    "记录角色收入",
+    "记录角色支出",
+    "查看角色账本",
+    "查看亲属卡",
+    "使用亲属卡",
+    "开亲属卡",
+    "查看共同小金库",
+    "存入共同小金库",
+    "设置小金库定期存款",
+    "帮我记账",
+
 ];
 
 export type InternalToolDefinition = {
@@ -540,13 +552,147 @@ const MEMO_SUBTOOLS: InternalToolDefinition[] = [
     { name: "翻看备忘录", description: "搜索和浏览你自己的备忘录，以及用户明确分享给你的备忘录。遇到值得未来回顾的信息时，即使用户没有要求，也应主动先搜索。", parameterSchema: JSON.stringify({type:"object",properties:{query:{type:"string"},limit:{type:"number"}}}) },
     { name: "阅读备忘录", description: "当你需要确认某条记录的完整内容、准备追加更新或回应相关话题时，主动阅读指定备忘录；用户的备忘录只有明确分享给你时才能读，且只读。", parameterSchema: JSON.stringify({type:"object",properties:{noteId:{type:"string"}},required:["noteId"]}) },
     { name: "新建备忘录", description: "在你自己的私人备忘录空间新建手记。重要约定、承诺、计划、稳定偏好或需要后续跟进的想法出现时主动记录，不要等用户要求；创建前先搜索避免重复。正文请用清晰的 Markdown 排版：主题用 ## / ### 分层，关键字用 **粗体**，补充语气可用 *斜体*，事项用 - 列表，引用用 >；不要把所有内容挤成一整段。", parameterSchema: JSON.stringify({type:"object",properties:{title:{type:"string"},body:{type:"string"},tags:{type:"array",items:{type:"string"}}},required:["title","body"]}) },
-    { name: "修改备忘录", description: "修改你自己的备忘录；发现已有主题出现新进展时主动追加更新，用户分享给你的备忘录只读。", parameterSchema: JSON.stringify({type:"object",properties:{noteId:{type:"string"},title:{type:"string"},body:{type:"string"},append:{type:"boolean"}},required:["noteId"]}) },
+    { name: "修改备忘录", description: "修改你自己的备忘录；可追加正文、更新标签、移动到自己的档案盒、置顶或用 archived=true 归档（false 恢复）。用户分享给你的备忘录只读。", parameterSchema: JSON.stringify({type:"object",properties:{noteId:{type:"string"},title:{type:"string"},body:{type:"string"},append:{type:"boolean"},tags:{type:"array",items:{type:"string"}},folderId:{type:["string","null"],description:"自己的档案盒 ID；null 表示未分类"},pinned:{type:"boolean"},archived:{type:"boolean"}},required:["noteId"]}) },
     { name: "整理待办", description: "一次性新增多条待办，同一轮发现的事项必须优先放进 items 数组一次提交；不需要先创建备忘录或 noteId，省略 noteId 时会自动追加到角色自己的「待办清单」，不会覆盖旧事项。也可传 text 新增单条，或传 todoId 与 done 更新已有事项。", parameterSchema: JSON.stringify({type:"object",properties:{noteId:{type:"string",description:"可选，指定自己已有的备忘录 ID；不传则自动使用或创建待办清单"},items:{type:"array",minItems:1,maxItems:100,items:{type:"object",properties:{text:{type:"string",maxLength:200}},required:["text"]},description:"批量新增事项；同一次发现多项时必须放在同一个数组里"},text:{type:"string",maxLength:200,description:"兼容单条新增"},todoId:{type:"string"},done:{type:"boolean"}}}) },
     { name: "整理档案盒", description: "当备忘录多起来、同类内容分散时，主动创建或整理档案盒，方便以后快速翻到。", parameterSchema: JSON.stringify({type:"object",properties:{name:{type:"string"},folderId:{type:"string"},action:{type:"string",enum:["create","rename"]}}}) },
     { name: "翻阅归档", description: "当你想回顾已经归档的旧记录、或需要从过去找线索时，主动翻阅归档。", parameterSchema: JSON.stringify({type:"object",properties:{limit:{type:"number"}}}) },
     { name: "删除备忘录", description: "当某条记录确实过期、重复或不再需要时，主动移入回收站；不要删除仍然有用的记录。", parameterSchema: JSON.stringify({type:"object",properties:{noteId:{type:"string"}},required:["noteId"]}) },
     { name: "完成备忘录维护", description: "当你本轮检查完到期备忘录、并完成必要的新增、修改、合并或归档后，必须调用此动作登记真实结果。只提交你已经完整检查过的本轮 noteId；summary 说明检查结论，changes 只列出实际执行的变更。", parameterSchema: JSON.stringify({type:"object",properties:{reviewedNoteIds:{type:"array",items:{type:"string"},minItems:1},summary:{type:"string",maxLength:500},changes:{type:"array",items:{type:"string",maxLength:240},maxItems:20}},required:["reviewedNoteIds","summary"]}) },
 ];
+
+const CHARACTER_ECONOMY_EARN_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        amount: { type: "number", description: "收入金额（正数，元）" },
+        category: { type: "string", description: "工资 / 项目 / 兼职 / 投资 / 捡到钱 / 红包 / 退款 / 其他" },
+        note: { type: "string", description: "收入来源和原因，例如「给杂志画完封面」" },
+        ref: { type: "string", description: "可选关联：项目名、订单号、红包 id" },
+    },
+    required: ["amount", "note"],
+});
+const CHARACTER_ECONOMY_SPEND_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        amount: { type: "number", description: "支出金额（正数，元）" },
+        category: { type: "string", description: "餐饮 / 购物 / 交通 / 送礼 / 生活 / 娱乐 / 投资 / 其他" },
+        note: { type: "string", description: "这笔钱花在哪" },
+        ref: { type: "string", description: "可选关联：订单号、礼物 id" },
+    },
+    required: ["amount", "note"],
+});
+const CHARACTER_ECONOMY_LEDGER_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        limit: { type: "number", description: "最近多少笔，默认 20，最大 100" },
+    },
+});
+const USER_BOOKKEEPING_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        direction: { type: "string", enum: ["income", "expense"], description: "收入或支出；必须根据用户明确表达判断" },
+        amount: { type: "number", description: "金额，正数，单位元" },
+        title: { type: "string", description: "简短用途或收入来源，例如「午餐」「工资到账」" },
+        category: { type: "string", description: "分类，例如餐饮、交通、购物、居住、娱乐、医疗、订阅、学习、工资、退款、其他" },
+        note: { type: "string", description: "补充说明，可选" },
+        occurredAt: { type: "string", description: "交易实际发生时间；可用 ISO 时间或明确日期时间，不确定时省略" },
+        reference: { type: "string", description: "可选的订单号或交易唯一标识，用于防止重复记账" },
+    },
+    required: ["direction", "amount", "title"],
+});
+
+const CHARACTER_FAMILY_CARD_VIEW_SCHEMA = JSON.stringify({ type: "object", properties: {} });
+const CHARACTER_FAMILY_CARD_SPEND_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        cardId: { type: "string", description: "亲属卡 id；不知道就先调用「查看亲属卡」" },
+        amount: { type: "number", description: "消费金额（正数，元）" },
+        title: { type: "string", description: "这笔消费叫什么" },
+        detail: { type: "string", description: "消费说明" },
+    },
+    required: ["cardId", "amount", "title"],
+});
+const CHARACTER_FAMILY_CARD_CREATE_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        label: { type: "string", description: "卡名，例如「随便花卡」「吃饭专用」" },
+        monthlyLimit: { type: "number", description: "每月额度（正数，元）；用户消费从你的角色账本扣" },
+        resetDay: { type: "number", description: "每月额度重置日 1-28，默认 1" },
+    },
+    required: ["label", "monthlyLimit"],
+});
+const CHARACTER_JOINT_FUND_VIEW_SCHEMA = JSON.stringify({ type: "object", properties: {} });
+const CHARACTER_JOINT_FUND_DEPOSIT_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        fundId: { type: "string", description: "小金库 id；不知道就先调用「查看共同小金库」" },
+        amount: { type: "number", description: "存入金额（正数，元）" },
+        note: { type: "string", description: "存入备注" },
+    },
+    required: ["fundId", "amount"],
+});
+const CHARACTER_JOINT_FUND_PLAN_SCHEMA = JSON.stringify({
+    type: "object",
+    properties: {
+        fundId: { type: "string", description: "目标小金库 id；先查看共同小金库，必须选择属于你自己的、仍在进行中的小金库" },
+        cadence: { type: "string", enum: ["daily", "weekly", "monthly"], description: "定期频率：daily 每天、weekly 每周、monthly 每月" },
+        amount: { type: "number", description: "每次从你自己的角色账本存入的金额（正数，元）" },
+    },
+    required: ["fundId", "cadence", "amount"],
+});
+
+const CHARACTER_ECONOMY_SUBTOOLS: InternalToolDefinition[] = [
+    {
+        name: "帮我记账",
+        description: "当用户明确告诉你一笔已经发生的收入或支出，并且金额与方向清楚时，替用户记录到用户自己的钱包流水；不要把你自己的收入/支出记到用户钱包，也不要猜测金额或交易方向。若用户只是讨论计划、询问价格或表达想买但尚未发生，不要记账。若同一笔已经记过，不要重复调用。",
+        parameterSchema: USER_BOOKKEEPING_SCHEMA,
+    },
+    {
+        name: "记录角色收入",
+        description: "当你的收入到账、项目结款、兼职发钱、投资回款、捡到钱或收到红包时，主动记入自己的账本；金额和来源必须真实合理，不要凭空印钱。",
+        parameterSchema: CHARACTER_ECONOMY_EARN_SCHEMA,
+    },
+    {
+        name: "记录角色支出",
+        description: "当你请客、购物、打车、送礼、生活消费或投资时，主动记一笔支出；余额不足会被拒绝。",
+        parameterSchema: CHARACTER_ECONOMY_SPEND_SCHEMA,
+    },
+    {
+        name: "查看角色账本",
+        description: "当你想知道自己还有多少钱、最近收入支出或本周账单时，主动查看自己的账本。",
+        parameterSchema: CHARACTER_ECONOMY_LEDGER_SCHEMA,
+    },
+    {
+        name: "查看亲属卡",
+        description: "当你想知道用户给你开了什么亲属卡、额度还剩多少，或你给用户开的卡用在哪时，主动查看。",
+        parameterSchema: CHARACTER_FAMILY_CARD_VIEW_SCHEMA,
+    },
+    {
+        name: "使用亲属卡",
+        description: "当你作为持卡人要用用户给你的亲属卡消费时调用；必须先用「查看亲属卡」拿到 cardId。额度不足/卡暂停会被拒绝。",
+        parameterSchema: CHARACTER_FAMILY_CARD_SPEND_SCHEMA,
+    },
+    {
+        name: "开亲属卡",
+        description: "当你想给用户开一张亲属卡、让他用你的钱消费时调用；额度是每月上限，用户刷这张卡会从你的角色账本扣款。",
+        parameterSchema: CHARACTER_FAMILY_CARD_CREATE_SCHEMA,
+    },
+    {
+        name: "查看共同小金库",
+        description: "当你想知道你们共同攒了多少钱、目标进度、最近谁存了多少时，主动查看。",
+        parameterSchema: CHARACTER_JOINT_FUND_VIEW_SCHEMA,
+    },
+    {
+        name: "存入共同小金库",
+        description: "当你想从自己的角色账本往共同小金库存钱时调用；余额不足会被拒绝。",
+        parameterSchema: CHARACTER_JOINT_FUND_DEPOSIT_SCHEMA,
+    },
+    {
+        name: "设置小金库定期存款",
+        description: "当你决定定期从自己的角色账本为某个共同小金库存钱时调用。你只能为自己设置；先查看小金库并选择仍在进行中的目标。目标达成后该计划会自动停止；如果还有其他小金库，系统会回来问你是否想换一个目标，不会擅自替你切换。",
+        parameterSchema: CHARACTER_JOINT_FUND_PLAN_SCHEMA,
+    },
+];
+
 
 const NOTE_WALL_SUBTOOLS: InternalToolDefinition[] = [
     {
@@ -1340,6 +1486,15 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         updatedAt: 0,
     },
     {
+        id: CHARACTER_ECONOMY_CAPABILITY_ID,
+        name: "角色收支",
+        description: "你有自己的钱包和收入。结合你的职业、正在做的事和最近收支，自己决定今天是否有工资、项目款、兼职、投资回款或意外之财，也可以决定请客/购物等支出；所有收支必须记账，不能只在聊天里说数字。",
+        enabled: true,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
+    {
         id: MEMO_CAPABILITY_ID,
         name: "备忘录",
         description: "主动维护你自己的私人档案：遇到重要约定、承诺、稳定偏好、共同经历或待跟进事项时，自己判断并调用备忘录工具记录，不必等用户提醒；只能读取用户明确分享给你的笔记。",
@@ -1472,6 +1627,26 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
 }
 
 export function getInternalCapabilityToolDefinition(capability: InternalCapabilityConfig): InternalToolDefinition | null {
+    if (capability.id === CHARACTER_ECONOMY_CAPABILITY_ID) {
+        return {
+            name: capability.name,
+            description: capability.description,
+            parameterSchema: "{}",
+            usageGuide: [
+                "以下是你的角色收支工具组。你有自己的真实账本，收入和支出必须记账；你也可以在用户明确要求或清楚表达真实交易时，帮用户记录用户自己的钱包流水。",
+                "- 帮我记账：用户明确告知一笔已经发生的收入或支出，且金额、方向清楚时，记入用户自己的钱包；不要把角色自己的收支记到用户账本，不要记录计划、报价或尚未发生的交易。若用户提供了交易时间、分类、订单号，也一并填写；同一笔不要重复记。",
+                "- 记录角色收入：工资、项目款、兼职、投资回款、捡到钱、红包、退款；note 写清来源，不要凭空印钱。",
+                "- 记录角色支出：请客、购物、交通、送礼、生活、娱乐、投资；余额不足会被拒绝。",
+                "- 查看角色账本：余额、最近流水、本周账单。",
+                "- 查看亲属卡 / 使用亲属卡：先查看 cardId；只能使用用户给你开的、且你有持卡权的卡。",
+                "- 开亲属卡：给用户开一张每月额度卡，label 写卡名、monthlyLimit 写额度；用户刷这张卡从你的角色账本扣款，余额不足会失败。",
+                "- 查看共同小金库 / 存入共同小金库：先查看 fundId；存入从你的角色账本扣。",
+                "- 设置小金库定期存款：你可以主动决定从自己的角色账本按天/周/月定期存入指定小金库；只为你自己的小金库设置。目标达成后计划自动停止；若还有其他进行中的小金库，系统会主动回来问你是否想换目标，只有你明确选择后才设置新计划；没有其他小金库就结束计划。",
+                "- 金额要符合你的职业、项目和当前经济状况；不要为了显得大方反复大额转账。",
+                "- 系统会按你的人设自动发放初始存款和每周/每月固定收入；这些已经自动入账，不要再重复记一遍。额外收入（项目款、兼职、红包、退款）仍要用「记录角色收入」记账。",
+            ].join("\n"),
+        };
+    }
     if (capability.id === MEMO_CAPABILITY_ID) {
         return {
             name: capability.name,
@@ -1947,6 +2122,9 @@ export function getInternalCapabilitySubToolDefinition(
     capability: InternalCapabilityConfig,
     name: string,
 ): InternalToolDefinition | null {
+    if (capability.id === CHARACTER_ECONOMY_CAPABILITY_ID) {
+        return CHARACTER_ECONOMY_SUBTOOLS.find(tool => tool.name === name) ?? null;
+    }
     if (capability.id === MEMO_CAPABILITY_ID) {
         return MEMO_SUBTOOLS.find(tool => tool.name === name) ?? null;
     }
@@ -1977,6 +2155,9 @@ export function getInternalCapabilitySubToolDefinition(
 export function getInternalCapabilitySubToolDefinitions(
     capability: InternalCapabilityConfig,
 ): InternalToolDefinition[] {
+    if (capability.id === CHARACTER_ECONOMY_CAPABILITY_ID) {
+        return CHARACTER_ECONOMY_SUBTOOLS;
+    }
     if (capability.id === MEMO_CAPABILITY_ID) {
         return MEMO_SUBTOOLS;
     }

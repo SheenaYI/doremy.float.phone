@@ -68,7 +68,7 @@ assert.ok(storage.includes("Math.round(hours * 60) / 60"));
 assert.match(ui, /detailBody/);
 assert.match(ui, /data-theme=\{theme\}/);
 assert.match(ui, /reviewHistory/);
-assert.match(ui, /角色定期维护/);
+assert.match(ui, /角色自主记录与维护/);
 assert.match(ui, /每分钟（测试）/);
 assert.match(ui, /下一次一对一私聊请求中触发/);
 assert.match(assembler, /loadMemoTimelineProjectionEntries/);

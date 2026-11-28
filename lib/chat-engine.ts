@@ -1,3 +1,4 @@
+import { buildCharacterEconomyContext } from "./economy/character-income";
 import { measureAsync } from "./performance-diagnostics";
 import { withSelectiveAppPrompt } from "./selective-app-prompts";
 // lib/chat-engine.ts
@@ -1872,6 +1873,7 @@ async function buildChatPromptMessagesImpl(
     const memConfig = loadMemoryConfig();
     const isOfflineMode = options?.appTags?.includes("offline") === true;
     const memoCapability = getInternalCapability("memo_archive");
+    const economyCapability = getInternalCapability("character_economy");
     const memoPromptEnabled = resolvedAppId === "chat" && !session.isGroup && !isOfflineMode
         && memConfig.shortTermAllowedSources?.memo !== false
         && memoCapability?.enabled === true && memoCapability.mode !== "off";
@@ -1935,7 +1937,7 @@ async function buildChatPromptMessagesImpl(
     const memoDigest = memoPromptEnabled && toolsEnabled
         ? await import("./memo-archive-storage").then(m => m.buildMemoPromptDigest(character.id)).catch(() => "")
         : "";
-    const longTermMemories = [memResults ? formatLongTermMemories(memResults, { groupByRoom: memConfig.roomEnabled }) : "", memoDigest].filter(Boolean).join("\n\n");
+    const longTermMemories = [memResults ? formatLongTermMemories(memResults, { groupByRoom: memConfig.roomEnabled }) : "", memoDigest, resolvedAppId === "chat" && !session.isGroup && economyCapability?.enabled && economyCapability.mode !== "off" ? buildCharacterEconomyContext(character.id) : ""].filter(Boolean).join("\n\n");
     const coreMemories = coreResults ? formatCoreMemories(coreResults) : "";
     const scheduleSummary = buildChatCalendarContext("character", character.id, now);
     const currentSchedule = getCurrentCalendarScheduleForPrompt("character", character.id, now);
@@ -2005,6 +2007,10 @@ async function buildChatPromptMessagesImpl(
         offlineSummaryTag: preset?.story_summary_tag?.trim() || "summary",
         nativeToolHistory: usesNativeActions,
     });
+    if (memoPromptEnabled && toolsEnabled && !usesNativeActions && !presetIncludesToolsMacro(preset, resolvedAppId, effectiveAppTags)) {
+        const memoTool = enabledTools.find(tool => tool.source === "internal" && tool.sourceId === "memo_archive");
+        if (memoTool) llmMessages.push({ role: "system", content: formatToolsForPrompt([memoTool]) });
+    }
     if (memoDigest) {
         llmMessages.push({
             role: "system",

@@ -52,6 +52,7 @@ import { CheckPhoneEmailPage } from "@/components/checkphone/checkphone-email-pa
 import { CheckPhoneInstagramPage } from "@/components/checkphone/checkphone-instagram-page";
 import { CheckPhoneMessagesPage } from "@/components/checkphone/checkphone-messages-page";
 import { CheckPhoneMusicPage } from "@/components/checkphone/checkphone-music-page";
+import { CheckPhoneChatGptPage } from "@/components/checkphone/checkphone-chatgpt-page";
 import { CheckPhoneNotesPage } from "@/components/checkphone/checkphone-notes-page";
 import { CheckPhonePhonePage } from "@/components/checkphone/checkphone-phone-page";
 import { CheckPhonePhotosPage } from "@/components/checkphone/checkphone-photos-page";
@@ -134,6 +135,7 @@ const CHECKPHONE_EMBEDDED_APP_IDS = [
   "instagram",
   "bilibili",
   "douban",
+  "chatgpt",
 ] as const satisfies CheckPhoneAppId[];
 
 function sanitizeCheckPhoneAppIds(value: unknown): CheckPhoneAppId[] {
@@ -271,6 +273,7 @@ function AppGlyph({ appId, size = 26, strokeWidth = 1.5 }: { appId: CheckPhoneAp
     case "instagram": return <IconSolidCamera size={size} />;
     case "telegram": return <IconSolidSend size={size} />;
     case "steam": return <IconSolidGame size={size} />;
+    case "chatgpt": return <Sparkles {...common} />;
     case "douban": return <IconSolidBook size={size} />;
     default: return <Sparkles {...common} />;
   }
@@ -352,6 +355,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
   const [historyGroups, setHistoryGroups] = useState<{ characterId: string; name: string; entries: CheckPhoneProjectionEntry[] }[]>([]);
   const [confirmClearHistoryCharId, setConfirmClearHistoryCharId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchAppIds, setBatchAppIds] = useState<CheckPhoneAppId[]>([]);
   const [batchLoading, setBatchLoading] = useState(false);
@@ -523,6 +527,8 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
         return <CheckPhoneInstagramPage character={activeCharacter} onBack={closeSelectedApp} />;
       case "bilibili":
         return <CheckPhoneBilibiliPage character={activeCharacter} onBack={closeSelectedApp} />;
+      case "chatgpt":
+        return <CheckPhoneChatGptPage character={activeCharacter} onBack={closeSelectedApp} />;
       case "douban":
         return <CheckPhoneDoubanPage character={activeCharacter} onBack={closeSelectedApp} />;
       default:
@@ -720,6 +726,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
               </div>
 
               <div className="cp-floating-actions">
+                <button type="button" className="cp-float-refresh" aria-label="应用库" title="应用库" onClick={() => setLibraryOpen(true)}><ShoppingBag size={18} /></button>
                 {manifest && (
                   <button
                     className="cp-float-refresh"
@@ -1003,6 +1010,10 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
              </>
           )}
 
+          {libraryOpen && <ContentDialog title="应用库" confirmLabel="关闭" cancelLabel="返回" onCancel={() => setLibraryOpen(false)} onConfirm={() => setLibraryOpen(false)}>
+            <p className="menu-desc">桌面保留角色选择的应用，也可以在这里翻看其他应用。</p>
+            <div className="grid grid-cols-3 gap-3">{Object.values(CHECKPHONE_APP_SPECS).map(spec => <button type="button" className="ui-btn min-w-0 flex-col gap-2" key={spec.id} onClick={() => { setLibraryOpen(false); openApp(spec.id); }}><AppGlyph appId={spec.id} size={22} /><span className="text-xs">{spec.label}</span></button>)}</div>
+          </ContentDialog>}
           {batchOpen && manifest && (
             <ContentDialog
               title="批量生成手机内容"
@@ -1014,7 +1025,7 @@ export function CheckPhoneApp({ onClose }: CheckPhoneAppProps) {
               <div className="flex flex-col gap-3">
                 <p className="menu-desc">选择 1–4 个应用，只调用一次 API 并分别保存结果。选择越多，模型输出越长。</p>
                 <div className="grid max-h-[48vh] grid-cols-2 gap-2 overflow-y-auto pr-1">
-                  {sanitizeCheckPhoneAppIds(manifest.allAppIds).map((appId) => {
+                  {sanitizeCheckPhoneAppIds([...new Set([...manifest.allAppIds, "chatgpt"])]).map((appId) => {
                     const selected = batchAppIds.includes(appId);
                     return (
                       <button
