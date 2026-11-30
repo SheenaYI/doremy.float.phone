@@ -1,0 +1,31 @@
+/* Native bridge wrapper and diagnostics regressions; no Android device or permission requests. */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const ts = require('typescript');
+const js=ts.transpileModule(fs.readFileSync('lib/native-diagnostic-probe.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const out={};vm.runInNewContext(js,{exports:out,Error,JSON});
+let count=0;const check=(name,fn)=>{fn();count++;console.log('PASS',name);};
+check('missing API is distinct from a failed API',()=>assert.equal(out.readNativeDiagnostic(undefined),null));
+check('valid capability snapshot is preserved including denied permissions',()=>assert.equal(out.readNativeDiagnostic(()=>'{"supported":true,"permission":false}').permission,false));
+check('Java bridge exception is retained',()=>assert.match(out.readNativeDiagnostic(()=>{throw new Error('Untrusted native bridge caller')}).error,/Untrusted native bridge caller/));
+check('malformed JSON and non-object snapshots are failures',()=>{assert.equal(out.readNativeDiagnostic(()=>'{broken').readError,true);assert.equal(out.readNativeDiagnostic(()=>'null').readError,true);assert.equal(out.readNativeDiagnostic(()=>'[]').readError,true);});
+check('empty native response is distinguishable',()=>assert.equal(out.readNativeDiagnostic(()=>'').available,false));
+check('exceptions remain bounded',()=>assert.equal(out.readNativeDiagnostic(()=>{throw new Error('x'.repeat(9000))}).error.length,500));
+check('general diagnostics failure cannot mark a healthy calendar probe failed',()=>assert.equal(out.nativeProbeFailed(['systemCalendar'],{systemCalendar:{available:true},diagnostics:{readError:true}}),false));
+check('each feature reports only its own probe errors',()=>{const snapshots={health:{readError:true},deviceActions:{available:true}};assert.equal(out.nativeProbeFailed(['perception','location','health'],snapshots),true);assert.equal(out.nativeProbeFailed(['deviceActions'],snapshots),false);assert.equal(out.nativeProbeFailed([],snapshots),false);});
+// Execute the exact wrapper JS shipped by MainActivity, including rejected native RPC handling.
+const kotlin=fs.readFileSync('android-shell/app/src/main/java/app/floatphone/shell/MainActivity.kt','utf8');
+const start=kotlin.indexOf('private fun secureBridgeBootstrapScript()');
+const raw=kotlin.slice(start).match(/return """([\s\S]*?)"""\.trimIndent\(\)/)[1].replace('$nonceJson',JSON.stringify('test-nonce'));
+let trusted=true;let nativeCalls=0;
+const secure={getMethodNames:()=>JSON.stringify(['getCalendarCapabilities']),invoke:(nonce,name,args)=>{nativeCalls++;assert.equal(nonce,'test-nonce');assert.equal(name,'getCalendarCapabilities');assert.equal(args,'[]');return trusted?JSON.stringify({ok:true,value:'{"available":true}'}):JSON.stringify({ok:false,error:'Untrusted native bridge caller'});}};
+const window={AndroidShellSecure:secure,dispatchEvent(){}};window.top=window;
+vm.runInNewContext(raw,{window,Event:function(){},Error,JSON,Object});
+check('trusted wrapper returns native JSON to diagnostic reader',()=>assert.equal(out.readNativeDiagnostic(window.AndroidShell.getCalendarCapabilities).available,true));
+trusted=false;
+check('rejected wrapper call preserves the authorization error',()=>assert.match(out.readNativeDiagnostic(window.AndroidShell.getCalendarCapabilities).error,/Untrusted native bridge caller/));
+check('wrapper never converts an authorization failure into success',()=>assert.equal(nativeCalls,2));
+const ui=fs.readFileSync('components/settings/device-compatibility-settings.tsx','utf8');
+check('export retains both summary and per-API errors',()=>{assert.match(ui,/diagnosticsError: nativeSnapshot\.diagnosticsError/);assert.match(ui,/error: nativeSnapshot\.error/);assert.match(ui,/JSON.stringify\(apiSnapshots\)/);});
+console.log(`${count} native diagnostic checks passed`);

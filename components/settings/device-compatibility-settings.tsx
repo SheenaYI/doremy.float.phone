@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { readNativeDiagnostic, nativeProbeFailed } from "@/lib/native-diagnostic-probe";
 import { Activity, CheckCircle2, Clipboard, RotateCcw, Save, Smartphone, Wrench, XCircle } from "lucide-react";
 import {
   DEFAULT_DEVICE_COMPATIBILITY_SETTINGS,
@@ -105,12 +106,7 @@ export function DeviceCompatibilitySettings({ onNotice }: { onNotice?: (message:
   const refresh = useCallback(() => {
     setMetrics(readDeviceRuntimeMetrics());
     const api = getNativeApi();
-    try {
-      const raw = api?.getDiagnosticsSnapshot?.();
-      setNativeSnapshot(raw ? JSON.parse(raw) as Record<string, unknown> : null);
-    } catch {
-      setNativeSnapshot(null);
-    }
+    setNativeSnapshot(readNativeDiagnostic(api?.getDiagnosticsSnapshot ? () => api.getDiagnosticsSnapshot!() : undefined));
     const snapshots: Record<string, unknown> = {};
     const readers: Array<[string, (() => string) | undefined]> = [
       ["deviceActions", api?.getDeviceActionCapabilities ? () => api.getDeviceActionCapabilities!() : undefined],
@@ -123,19 +119,10 @@ export function DeviceCompatibilitySettings({ onNotice }: { onNotice?: (message:
     ];
     for (const [key, read] of readers) {
       if (!read) continue;
-      try {
-        const raw = read();
-        snapshots[key] = raw ? JSON.parse(raw) as unknown : { available: false };
-      } catch {
-        snapshots[key] = { readError: true };
-      }
+      snapshots[key] = readNativeDiagnostic(read);
     }
-    try {
-      const raw = getWidgetApi()?.diagnostics?.();
-      if (raw) snapshots.widgets = JSON.parse(raw) as unknown;
-    } catch {
-      snapshots.widgets = { readError: true };
-    }
+    const widgetApi = getWidgetApi();
+    if (widgetApi?.diagnostics) snapshots.widgets = readNativeDiagnostic(() => widgetApi.diagnostics!());
     setApiSnapshots(snapshots);
   }, []);
 
@@ -174,6 +161,9 @@ export function DeviceCompatibilitySettings({ onNotice }: { onNotice?: (message:
         webViewPackage: nativeSnapshot.webViewPackage,
         webViewVersion: nativeSnapshot.webViewVersion,
         appVersion: nativeSnapshot.appVersion,
+        diagnosticsError: nativeSnapshot.diagnosticsError,
+        readError: nativeSnapshot.readError,
+        error: nativeSnapshot.error,
       }) : "未检测到原生诊断信息"),
       "",
       "接口能力：",
@@ -294,7 +284,7 @@ export function DeviceCompatibilitySettings({ onNotice }: { onNotice?: (message:
         {FEATURE_ROWS.map((row) => {
           const supported = row.supported(native);
           const enabled = !settings.disabledFeatures.includes(row.id);
-          const probeFailed = Boolean(row.probeKeys?.some(key => (apiSnapshots[key] as { readError?: boolean } | undefined)?.readError) || nativeSnapshot?.diagnosticsError);
+          const probeFailed = nativeProbeFailed(row.probeKeys, apiSnapshots);
           return <article key={row.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 12, alignItems: "start", padding: 11, borderRadius: 12, border: "1px solid var(--border, rgba(128,128,128,.16))" }}>
             <div style={{ minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>

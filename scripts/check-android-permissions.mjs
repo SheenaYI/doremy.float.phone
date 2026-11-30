@@ -40,7 +40,9 @@ assert.match(activity, /window !== window\.top/, "The bridge wrapper must not be
 const shouldOverrideStart = activity.indexOf("override fun shouldOverrideUrlLoading");
 const shouldOverrideEnd = activity.indexOf("\n            }", shouldOverrideStart);
 const shouldOverrideBlock = activity.slice(shouldOverrideStart, shouldOverrideEnd);
-assert.ok(shouldOverrideBlock.indexOf("if (!request.isForMainFrame) return false") < shouldOverrideBlock.indexOf("trustedShellUrl = url.toString()"), "Subframe navigations must not overwrite the trusted top-level URL snapshot.");
+assert.match(shouldOverrideBlock, /if \(!request.isForMainFrame\) return false/, "Subframes must not trigger top-level navigation handling.");
+assert.doesNotMatch(shouldOverrideBlock, /trustedShellUrl\s*=/, "Attempted/external navigations must not replace the document URL used by bridge authorization.");
+assert.match(activity, /onPageStarted[\s\S]*?trustedShellUrl = url \?: trustedShellUrl/, "Actual document navigations must continue updating the authorization snapshot.");
 assert.match(activity, /private fun isTrustedShellOrigin\(rawUrl: String\?\)/, "Trusted-origin checks must be centralized and exact.");
 assert.match(activity, /private var trustedShellUrl: String\? = SITE_URL/, "The trusted origin snapshot must be initialized before the first document-start bridge call.");
 

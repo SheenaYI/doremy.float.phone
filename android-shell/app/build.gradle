@@ -62,8 +62,9 @@ android {
         // 1.0.29：AndroidShell / PhoneWidget 使用顶层 nonce 桥，第三方 iframe 无法调用原生能力。
         // 1.0.30：默认回到原站点域名，沿用已有签名与小组件多实例能力。
         // 1.0.31：现实桥离线队列确认、通知回执与推送看门狗。
-        versionCode 30
-        versionName "1.0.31"
+        // 1.0.32：外部浏览器跳转不再污染原生桥可信页面地址。
+        versionCode 31
+        versionName "1.0.32"
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
     }
 
