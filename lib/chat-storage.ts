@@ -467,6 +467,11 @@ export function findChatSessionById(sessionId: string): ChatSession | null {
     return loadChatSessions().find(s => s.id === sessionId) ?? null;
 }
 
+/** Read-only metadata access for playback ticks; never normalizes/sorts chat history. */
+export function getChatSessionSnapshot(sessionId: string): Readonly<ChatSession> | null {
+    return _sessionsCache.find(s => s.id === sessionId) ?? null;
+}
+
 /** 单条消息工具循环轮数上限（默认 5，夹在 1–20 之间） */
 export function getMaxToolRounds(): number {
     const raw = loadChatAppSettings().maxToolRounds;

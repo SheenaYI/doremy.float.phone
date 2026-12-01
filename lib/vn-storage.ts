@@ -78,9 +78,10 @@ function normalizeVnSessions(sessions: VnSession[]): { items: VnSession[]; chang
     const item = id === session.id && characterId === session.characterId
       ? session
       : { ...session, id, characterId };
-    const existingIndex = indexByCharacter.get(characterId);
+    const scopeKey = item.worldContext ? `${item.worldContext.worldId}:${[...new Set(item.worldContext.participantIds)].sort().join("|")}` : `legacy:${characterId}`;
+    const existingIndex = indexByCharacter.get(scopeKey);
     if (existingIndex === undefined) {
-      indexByCharacter.set(characterId, normalized.length);
+      indexByCharacter.set(scopeKey, normalized.length);
       normalized.push(item);
       if (item !== session) changed = true;
       continue;
@@ -147,7 +148,7 @@ export function createOrGetVnSession(characterId: string): VnSession {
     _sessionsCache = normalized.items;
     persistVnSessionsSnapshot(normalized.items);
   }
-  const existing = _sessionsCache.find((s) => s.characterId === characterId);
+  const existing = _sessionsCache.find((s) => s.characterId === characterId && !s.worldContext);
   if (existing) return existing;
 
   const session: VnSession = {
@@ -160,6 +161,18 @@ export function createOrGetVnSession(characterId: string): VnSession {
   _sessionsCache.unshift(session);
   vnDb.sessions.put(session).catch(() => undefined);
   return session;
+}
+
+export function getVnSessionById(id: string): VnSession | undefined { return _sessionsCache.find(s=>s.id===id); }
+export function createWorldVnSession(characterId:string, context:import("./world-types").WorldMeetingContext): VnSession {
+  if (!_hydrated) throw new Error("剧情数据仍在加载，请稍后再试");
+  const participantIds=[...new Set(context.participantIds)];
+  if(!participantIds.length || !participantIds.includes(characterId)) throw new Error("请选择有效的会面角色");
+  const key=participantIds.slice().sort().join("|");
+  const existing=_sessionsCache.find(s=>s.worldContext?.worldId===context.worldId && s.worldContext.participantIds.slice().sort().join("|")===key);
+  if(existing){updateVnSession(existing.id,{worldContext:{...context,participantIds:[existing.characterId,...participantIds.filter(id=>id!==existing.characterId)]}});return _sessionsCache.find(s=>s.id===existing.id)!;}
+  const session:VnSession={id:generateId("world_meet"),characterId,worldContext:{...context,participantIds},updatedAt:new Date().toISOString(),chapters:[],activeChapterIndex:-1};
+  _sessionsCache.unshift(session);vnDb.sessions.put(session).catch(()=>undefined);return session;
 }
 
 export function loadVnMessages(sessionId: string): VnMessage[] {
@@ -320,7 +333,7 @@ export function updateVnMessageFrameAudio(
   return _messagesCache[idx];
 }
 
-function updateVnSession(sessionId: string, updates: Partial<VnSession>): VnSession | null {
+export function updateVnSession(sessionId: string, updates: Partial<VnSession>): VnSession | null {
   const idx = _sessionsCache.findIndex((s) => s.id === sessionId);
   if (idx === -1) return null;
   const next: VnSession = {
@@ -715,11 +728,14 @@ export function loadVnProjectionEntries(
   characterId: string,
   options?: { afterTimestamp?: string }
 ): VnProjectionEntry[] {
-  const session = _sessionsCache.find((s) => s.characterId === characterId);
-  if (!session) return [];
+  const sessions = _sessionsCache.filter(s=>s.characterId===characterId || s.worldContext?.participantIds.includes(characterId));
+  if (!sessions.length) return [];
+  const ids=new Set(sessions.map(s=>s.id));const messagesBySession=new Map<string,VnMessage[]>();
+  for(const message of _messagesCache){if(!ids.has(message.sessionId))continue;const bucket=messagesBySession.get(message.sessionId)||[];bucket.push(message);messagesBySession.set(message.sessionId,bucket);}
 
   const projections: VnProjectionEntry[] = [];
 
+  for (const session of sessions) {
   const volumeChapterIds = new Set((session.volumes ?? []).flatMap((volume) => volume.chapterIds));
   for (const chapter of session.chapters) {
     // 合册里的章节不再逐章投影，避免与合册摘要重复。
@@ -758,7 +774,7 @@ export function loadVnProjectionEntries(
 
   // 每轮消息的 roundSummary 直接投影：漫卷生成时模型输出的 <summary> 存进
   // VnMessage.roundSummary，随剧情实时进入短期记忆，无需归档或等阈值。
-  const messageProjections = _messagesCache
+  const messageProjections = (messagesBySession.get(session.id)||[])
     .filter((m) => m.sessionId === session.id && m.role === "assistant" && m.roundSummary)
     .map((m) => {
       const snippet = compactText(m.roundSummary!, 160);
@@ -774,7 +790,8 @@ export function loadVnProjectionEntries(
     .filter((p) => !options?.afterTimestamp || p.timestamp > options.afterTimestamp);
   projections.push(...messageProjections);
 
-  return projections;
+  }
+  return projections.sort((a,b)=>a.timestamp.localeCompare(b.timestamp));
 }
 
 // ── Global VN Config (key-value in IndexedDB) ──

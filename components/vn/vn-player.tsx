@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Clock, EyeOff, Play, Pause, Volume2, Eye, Chevro
 import { BilingualTextBlock } from "@/components/chat/message-bubble";
 import {
   createOrGetVnSession,
+  getVnSessionById,
   loadVnMessagesForChapter,
   pushVnMessage,
   saveVnMessageRevision,
@@ -23,7 +24,7 @@ import {
 import type { VnFrameAudio, VnMessage } from "@/lib/vn-types";
 import { generateVnCompletion, summarizeVnChapter } from "@/lib/vn-engine";
 import { parseVnResponse, packageUserInput, packageMultiActions } from "@/lib/vn-parser";
-import { resolveVnAssetMap, loadVnScenes, getVnSceneLayout, getVnSpriteLayout } from "@/lib/vn-asset-storage";
+import { resolveVnAssetMap as resolveOriginalVnAssetMap, loadVnScenes, getVnSceneLayout, getVnSpriteLayout } from "@/lib/vn-asset-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { incrementEventCounter } from "@/lib/memory-storage";
@@ -43,8 +44,25 @@ import { VnMapView } from "./vn-map";
 import { VnGenerationSettings } from "./vn-generation-settings";
 import { VnStatusFloat } from "./vn-status-float";
 import { VnStatusSettings } from "./vn-status-settings";
+import { WorldCast } from "../world/world-cast";
+import { WorldAsset } from "../world/world-ui";
+import { WorldSettings } from "../world/world-settings";
+import { getThemeAssetMap } from "@/lib/theme-storage";
+import { loadWorldData, loadWorldGallery, getWorldLook, worldTime } from "@/lib/world-storage";
+import { WORLD_CG_EVENT } from "@/lib/world-image";
+import type { WorldImageRequest } from "../world/world-image-composer";
+import type { WorldGalleryImage } from "@/lib/world-types";
+import worldStyles from "../world/world.module.css";
+import { Images, MoreHorizontal, Sparkles, Stars } from "lucide-react";
 
 interface VnPlayerProps {
+  sessionId?: string;
+  worldMode?: boolean;
+  inactive?: boolean;
+  onOpenChapters?: () => void;
+  onImage?: (request:WorldImageRequest) => void;
+  onWorldMeet?: (ids:string[],worldId:string)=>void;
+  onWorldChapter?: (sessionId:string,index:number)=>void;
   characterId: string;
   chapterIndex: number;
   onClose: () => void;
@@ -96,18 +114,21 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   return response.blob();
 }
 
-export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnTheme }: VnPlayerProps) {
+export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=false, onOpenChapters, onImage, onWorldMeet, onWorldChapter, characterId, chapterIndex, onClose, onChapterEnd, vnTheme }: VnPlayerProps) {
   const [allFrames, setAllFrames] = useState<VnFrame[]>([]);
   const [frameIdx, setFrameIdx] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const [currentScene, setCurrentScene] = useState("");
+  const [currentScene, setCurrentScene] = useState(() => {const ctx=sessionIdProp?getVnSessionById(sessionIdProp)?.worldContext:undefined;return worldMode ? loadVnScenes().find(s=>s.id===ctx?.sceneId)?.name||"" : "";});
   const [currentSprite, setCurrentSprite] = useState("");
   const [hideDialogue, setHideDialogue] = useState(false);
   const [autoMode, setAutoMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [roundReviewOpen, setRoundReviewOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [moreTools,setMoreTools]=useState(false);
+  const [cgImage,setCgImage]=useState<WorldGalleryImage>();
+  const [showCg,setShowCg]=useState(true);
   const [waitingForInput, setWaitingForInput] = useState(false);
   const [currentOptions, setCurrentOptions] = useState<VnOptions | null>(null);
   const [inputText, setInputText] = useState("");
@@ -166,11 +187,20 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
   const frame = allFrames[frameIdx] || null;
   const defaultTranslationExpanded = collapseBilingualTranslation ? false : true;
 
-  const session = createOrGetVnSession(characterId);
+  const session = (sessionIdProp ? getVnSessionById(sessionIdProp) : createOrGetVnSession(characterId))!;
+  const participantIds = useMemo(()=>session.worldContext?.participantIds || [characterId],[session.worldContext?.participantIds,characterId]);
+  const world = loadWorldData().worlds.find(w=>w.id===session.worldContext?.worldId);
+  useEffect(()=>{const sync=()=>{const current=getVnSessionById(session.id)?.chapters[chapterIndex]?.visual;setCgImage(current?loadWorldGallery({sessionId:session.id,chapterIndex}).find(i=>i.id===current.cgId):undefined);};sync();const changed=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.sessionId===session.id&&d.chapterIndex===chapterIndex){sync();setShowCg(true);}};window.addEventListener(WORLD_CG_EVENT,changed);return()=>window.removeEventListener(WORLD_CG_EVENT,changed);},[session.id,chapterIndex]);
+  useEffect(()=>{if(inactive){setAutoMode(false);activeVoicePlaybackRef.current?.abort();}},[inactive]);
   const isArchived = session.chapters[chapterIndex]?.archived ?? false;
 
   const userName = useMemo(() => resolveUserIdentity(characterId, "vn")?.name ?? "我", [characterId]);
-  const availableScenes = useMemo(() => loadVnScenes(characterId), [characterId]);
+  const availableScenes = useMemo(() => worldMode ? loadVnScenes().filter(s=>s.usage!=="cg" && (!s.characterId||participantIds.includes(s.characterId))) : loadVnScenes(characterId), [characterId, worldMode, session.worldContext]);
+  const resolveVnAssetMap = useCallback(async(names:string[],type:"scene"|"sprite",id?:string):Promise<Record<string,string>>=>{
+    if(!worldMode)return resolveOriginalVnAssetMap(names,type,id);
+    if(type==="sprite")return {};
+    const assets=availableScenes.filter(s=>names.includes(s.name));const map=await getThemeAssetMap(assets.map(a=>a.assetId));return Object.fromEntries(assets.filter(a=>map[a.assetId]).map(a=>[a.name,map[a.assetId]]));
+  },[worldMode,availableScenes]);
   const sceneAssetNames = useMemo(() => new Set(availableScenes.map((scene) => scene.name)), [availableScenes]);
   const getTypingSourceText = useCallback((nextFrame: VnFrame | null | undefined) => {
     if (!nextFrame?.speaker || !bilingualTranslationEnabled) return nextFrame?.text || "";
@@ -226,7 +256,8 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
       return;
     }
 
-    const voiceConfig = resolveVoiceConfig(characterId, "vn");
+    const actor = worldMode ? (participantIds.includes(targetFrame.actorId||"") ? targetFrame.actorId : loadCharacters().find(c=>participantIds.includes(c.id)&&c.name===targetFrame.speaker)?.id || (participantIds.length===1?characterId:undefined)) : characterId;
+    const voiceConfig = actor ? resolveVoiceConfig(actor, "vn") : null;
     if (!voiceConfig || !voiceConfig.enableTTS) {
       if (options?.alertOnMissingConfig) {
         alert("请先在设置 - 绑定中为漫卷配置并启用语音 API。");
@@ -314,11 +345,12 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     // Resolve assets
     const allBgs = new Set<string>();
     const allSprites = new Set<string>();
-    for (const f of frames) {
+    for (const f of (worldMode ? frames.slice(-2) : frames)) {
       if (f.bg) allBgs.add(f.bg);
-      if (f.sprite) allSprites.add(f.sprite);
+      if (f.sprite && !worldMode) allSprites.add(f.sprite);
     }
-    for (const scene of availableScenes) {
+    if (worldMode && currentScene) allBgs.add(currentScene);
+    for (const scene of (worldMode ? [] : availableScenes)) {
       if (scene.name) allBgs.add(scene.name);
     }
     if (allBgs.size === 0 && allSprites.size === 0) setAssetsReady(true);
@@ -335,14 +367,14 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
   }, [session.id, chapterIndex, availableScenes, characterId]);
 
   useEffect(() => {
-    const scenes = [...new Set(allFrames.map(f => f.bg).filter((v): v is string => Boolean(v && !assetMap[v])))];
-    const sprites = [...new Set(allFrames.map(f => f.sprite).filter((v): v is string => Boolean(v && !assetMap[v])))];
+    const scenes = [...new Set((worldMode ? [allFrames[frameIdx], allFrames[frameIdx+1]].filter(Boolean) : allFrames).map(f => f.bg).filter((v): v is string => Boolean(v && !assetMap[v])))];
+    const sprites = [...new Set((worldMode ? [] : allFrames).map(f => f.sprite).filter((v): v is string => Boolean(v && !assetMap[v])))];
     if (!scenes.length && !sprites.length) return;
     let cancelled = false;
     void Promise.all([resolveVnAssetMap(scenes, "scene", characterId), resolveVnAssetMap(sprites, "sprite", characterId)])
       .then(([backgrounds, characters]) => { if (!cancelled) setAssetMap(current => ({ ...current, ...backgrounds, ...characters })); });
     return () => { cancelled = true; };
-  }, [allFrames, characterId]);
+  }, [allFrames, characterId, frameIdx]);
 
   // ── Resolve asset name to CSS background ──
   const resolveSceneBg = useCallback((name: string | undefined, useImage = true): React.CSSProperties => {
@@ -564,12 +596,12 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
 
   // ── Auto Mode ──
   useEffect(() => {
-    if (roundReviewOpen || settingsOpen || showScenePicker) return;
+    if (inactive || roundReviewOpen || settingsOpen || showScenePicker) return;
     if (autoMode && !isTyping && !showArchiveConfirm && !waitingForInput) {
       autoRef.current = setTimeout(() => advance(), 2000);
     }
     return () => { if (autoRef.current) clearTimeout(autoRef.current); };
-  }, [autoMode, isTyping, showArchiveConfirm, waitingForInput, advance, roundReviewOpen, settingsOpen, showScenePicker]);
+  }, [autoMode, isTyping, showArchiveConfirm, waitingForInput, advance, roundReviewOpen, settingsOpen, showScenePicker, inactive]);
 
   // ── 漫卷自动记忆：每轮计数并触发统一长期总结。每轮的 <summary> 已经
   // roundSummary 字段实时投影进短期记忆，不依赖归档或阈值。──
@@ -646,7 +678,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     try {
       // Get all messages in session (cross-chapter context)
       const allMessages = loadVnMessagesForChapter(session.id, chapterIndex);
-      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex });
+      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex, sessionId:session.id });
 
       // Save AI response
       const aiMsg = pushVnMessage({
@@ -779,7 +811,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
 
     try {
       const allMessages = loadVnMessagesForChapter(session.id, chapterIndex);
-      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex });
+      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex, sessionId:session.id });
       const aiMsg = pushVnMessage({ sessionId: session.id, role: "assistant", rawContent: result.rawText, chapterIndex, roundSummary: result.summaryText, statusRaw: result.statusText });
       updateChapterStartMessageId(session.id, chapterIndex, userMsg.id);
 
@@ -885,7 +917,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     setWaitingForInput(false);
     try {
       const allMessages = loadVnMessagesForChapter(session.id, chapterIndex);
-      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex });
+      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex, sessionId:session.id });
       const aiMsg = pushVnMessage({ sessionId: session.id, role: "assistant", rawContent: result.rawText, chapterIndex, roundSummary: result.summaryText, statusRaw: result.statusText });
       rebuildFrames();
       // Play new AI frames
@@ -927,7 +959,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
     setWaitingForInput(false);
     try {
       const allMessages = loadVnMessagesForChapter(session.id, chapterIndex);
-      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex });
+      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex, sessionId:session.id });
       const aiMsg = pushVnMessage({ sessionId: session.id, role: "assistant", rawContent: result.rawText, chapterIndex, roundSummary: result.summaryText, statusRaw: result.statusText });
       rebuildFrames();
       // Play new AI frames
@@ -1101,8 +1133,8 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
   };
 
   return (
-    <div className="vn-shell" ref={vnShellRef} data-vn-theme={vnTheme || "default"} onClick={() => {
-      if (settingsOpen || roundReviewOpen || historyOpen || showArchiveConfirm || showReplayConfirm || showScenePicker || showBeatsPanel) return;
+    <div className="vn-shell" inert={inactive||undefined} ref={vnShellRef} data-vn-theme={vnTheme || "default"} data-world-dialogue={worldMode?(loadWorldData().prefs.dialogueTheme||"light"):undefined} onClick={() => {
+      if (inactive || settingsOpen || roundReviewOpen || historyOpen || showArchiveConfirm || showReplayConfirm || showScenePicker || showBeatsPanel) return;
       if (isReplaying) { advanceReplay(); return; }
       if (waitingForInput && !isArchived) { setWaitingForInput(false); return; }
       if (!hideDialogue) advance();
@@ -1130,7 +1162,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
       )}
 
       {/* ── Character Sprite ── */}
-      {currentSprite && (() => {
+      {worldMode ? <WorldCast ids={participantIds} frames={isReplaying?replayFrames:allFrames} index={isReplaying?replayIdx:frameIdx}/> : currentSprite && (() => {
         const spl = getVnSpriteLayout(currentSprite, characterId);
         const tx = (spl.x ?? 50) - 50;   // 50=center, 0=left, 100=right
         const ty = (spl.y ?? 100) - 100;  // 100=bottom, 50=up
@@ -1149,9 +1181,11 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
         );
       })()}
 
+      {worldMode && cgImage && showCg && (()=>{const visual=session.chapters[chapterIndex]?.visual;return visual?.scope!=="scene"||!visual.sceneName||visual.sceneName===currentScene ? <div className={worldStyles.cgOverlay}><WorldAsset id={cgImage.assetId} alt="剧情插画" priority/></div> : null;})()}
       {/* ── Atmospheric Overlay ── */}
       <div className="vn-atmosphere" />
 
+      {worldMode ? <div className="vn-topbar" onClick={e=>e.stopPropagation()}><div className="vn-topbar-safe-area"/><div className="vn-topbar-content"><button className="vn-topbar-btn" aria-label="返回" onClick={onClose}><ArrowLeft size={20}/></button><div className={worldStyles.meetingInfo}><span>{worldTime(world).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · {worldTime(world).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</span><span>{world?.name||"世界"} · {currentScene||"未指定地点"}</span></div><div className="vn-topbar-right"><button className="vn-topbar-btn" aria-label="剧情设置" onClick={()=>setSettingsOpen(true)}><Settings2 size={18}/></button><button className="vn-topbar-btn" aria-label="回顾" disabled={isGenerating} onClick={()=>setRoundReviewOpen(true)}><BookOpen size={18}/></button></div></div></div> : <>
       {/* ── Top Bar ── */}
       <div className="vn-topbar" onClick={(e) => e.stopPropagation()}>
         <div className="vn-topbar-safe-area" />
@@ -1184,6 +1218,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
         </div>
         </div>
       </div>
+      </>}
 
       {statusSettingsOpen ? (
         <VnStatusSettings
@@ -1330,7 +1365,7 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
       )}
 
       {/* ── Control Bar ── */}
-      {!showArchiveConfirm && !isReplaying && (
+      {!worldMode && !showArchiveConfirm && !isReplaying && (
         <div className="vn-controls" onClick={(e) => e.stopPropagation()}>
           <button className="vn-ctrl-btn" onClick={() => setHideDialogue(!hideDialogue)} data-active={hideDialogue ? "true" : undefined} title="隐藏">
             {hideDialogue ? <Eye size={15} /> : <EyeOff size={15} />}
@@ -1354,6 +1389,16 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
           </button>
         </div>
       )}
+
+      {worldMode && <>
+        <button className={worldStyles.meetingStar} aria-label="星空章节图" onClick={e=>{e.stopPropagation();onOpenChapters?.();}}><Stars size={19}/></button>
+        <div className={worldStyles.meetingTools} onClick={e=>e.stopPropagation()}>
+          {cgImage&&<button aria-label={showCg?"切回场景和立绘":"显示剧情插画"} aria-pressed={showCg} onClick={()=>setShowCg(v=>!v)}>{showCg?<Eye size={18}/>:<EyeOff size={18}/>}</button>}
+          <button aria-label="剧情生图" disabled={isGenerating} onClick={()=>{const message=[...loadVnMessagesForChapter(session.id,chapterIndex)].reverse().find(m=>m.role==="assistant");onImage?.({kind:"cg",worldId:session.worldContext?.worldId,characterId,sessionId:session.id,chapterIndex,sourceMessageId:message?.id,variantId:message?.selectedVariantId,sceneName:currentScene,context:allFrames.slice(Math.max(0,frameIdx-12),frameIdx+1).map(f=>`${f.speaker||"旁白"}：${f.text}`).join("\n")});}}><Images size={19}/></button>
+          <button aria-label="更多见面工具" aria-expanded={moreTools} onClick={()=>setMoreTools(v=>!v)}><MoreHorizontal size={21}/></button>
+          {moreTools&&<nav className={worldStyles.moreTools} aria-label="见面工具"><button onClick={()=>{setHideDialogue(v=>!v);setMoreTools(false);}}><EyeOff size={16}/>{hideDialogue?"显示对白":"隐藏对白"}</button><button onClick={()=>setAutoMode(v=>!v)}>{autoMode?<Pause size={16}/>:<Play size={16}/>}自动播放</button><button onClick={handleVoiceToggle}><Volume2 size={16}/>{voiceAutoEnabled?"关闭语音":"开启语音"}</button><button onClick={()=>{setShowReplayConfirm(true);setMoreTools(false);}}><RotateCcw size={16}/>章节回放</button><button onClick={()=>{setShowScenePicker(true);setMoreTools(false);}}><MapPin size={16}/>切换场景</button><button onClick={()=>{setHistoryOpen(true);setMoreTools(false);}}><Clock size={16}/>本章记录</button></nav>}
+        </div>
+      </>}
 
       {/* ── History Panel (message-level) ── */}
       {historyOpen && (
@@ -1446,8 +1491,9 @@ export function VnPlayer({ characterId, chapterIndex, onClose, onChapterEnd, vnT
       {/* ── Scene Picker Panel ── */}
       {showScenePicker && <VnMapView characterId={characterId} onClose={() => setShowScenePicker(false)}
         onChoose={name => { handleSceneSwitch(name); setShowScenePicker(false); }} />}
-      {roundReviewOpen && <VnRoundReview characterId={characterId} sessionId={session.id} chapterIndex={chapterIndex} onClose={() => setRoundReviewOpen(false)} onAdopt={() => { rebuildFrames(); const latest = [...loadVnMessagesForChapter(session.id, chapterIndex)].reverse().find(m => m.role === "assistant"); const parsed = latest ? parseVnResponse(latest.rawContent) : null; setCurrentOptions(parsed?.options ?? null); setWaitingForInput(true); }} />}
-      {settingsOpen && <VnGenerationSettings inactive={statusSettingsOpen} characterId={characterId} onClose={() => setSettingsOpen(false)}
+      {roundReviewOpen && <VnRoundReview characterId={characterId} sessionId={session.id} chapterIndex={chapterIndex} onClose={() => setRoundReviewOpen(false)} onHistory={worldMode?()=>{setRoundReviewOpen(false);setHistoryOpen(true);}:undefined} onAdopt={() => { rebuildFrames(); const latest = [...loadVnMessagesForChapter(session.id, chapterIndex)].reverse().find(m => m.role === "assistant"); const parsed = latest ? parseVnResponse(latest.rawContent) : null; setCurrentOptions(parsed?.options ?? null); setWaitingForInput(true); }} />}
+      {settingsOpen && worldMode && <div className={worldStyles.layer}><WorldSettings initialTab="story" worldId={session.worldContext?.worldId} characterId={characterId} sessionId={session.id} chapterIndex={chapterIndex} onClose={()=>setSettingsOpen(false)} onMeet={onWorldMeet} onChapter={onWorldChapter} onImage={onImage} onStatus={()=>{setSettingsOpen(false);setStatusSettingsOpen(true);}} onUseImage={async image=>{const {selectWorldChapterImage}=await import("@/lib/world-image");await selectWorldChapterImage(image,"chapter",currentScene);}}/></div>}
+      {settingsOpen && !worldMode && <VnGenerationSettings inactive={statusSettingsOpen} characterId={characterId} onClose={() => setSettingsOpen(false)}
         onStatus={() => setStatusSettingsOpen(true)} />}
 
       {/* ── Beats Panel ── */}

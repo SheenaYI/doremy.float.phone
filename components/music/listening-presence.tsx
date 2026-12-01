@@ -12,10 +12,10 @@ import { useEffect, useState, useSyncExternalStore, type CSSProperties } from "r
 import { X } from "lucide-react";
 import { getListeningRoom, subscribeListeningRoom, exitListeningRoom } from "@/lib/listen-together";
 import { loadCharacters } from "@/lib/character-storage";
-import { loadChatSessions } from "@/lib/chat-storage";
+import { getChatSessionSnapshot } from "@/lib/chat-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { getChatImageFromIndexedDB } from "@/lib/chat-asset-storage";
-import { useMusicPlayerOptional } from "@/lib/music-context";
+import { useMusicControlsOptional } from "@/lib/music-context";
 
 const serverSnapshot = () => null;
 
@@ -116,15 +116,17 @@ export function useListeningPresence() {
     useEffect(() => {
         const update = () => refresh(value => value + 1);
         // settings-bindings-updated 由 subscribeListeningRoom 已经订阅，这里不重复
-        const events = ["chat-characters-updated", "chat-sessions-updated", "chat-messages-updated"];
+        const events = ["chat-characters-updated", "chat-sessions-updated"];
         events.forEach(event => window.addEventListener(event, update));
         return () => events.forEach(event => window.removeEventListener(event, update));
     }, []);
 
     const room = useSyncExternalStore(subscribeListeningRoom, getListeningRoom, serverSnapshot);
-    const character = room ? loadCharacters().find(c => c.id === room.characterId) : null;
-    const session = room ? loadChatSessions().find(s => s.id === room.sessionId) : null;
+    const characters = loadCharacters();
+    const character = room ? characters.find(c => c.id === room.characterId) : null;
+    const session = room ? getChatSessionSnapshot(room.sessionId) : null;
     const user = resolveUserIdentity();
+    const members = (room?.members || []).map(m => ({ ...m, ...(() => { const c = characters.find(c => c.id === m.characterId); return { name: c?.name || "群成员", avatar: c?.avatar }; })() }));
 
     // 开发模式诊断：头像/名字取不到时很难从界面上判断是"数据为空"还是"样式没生效"。
     // 放在 effect 里并只在关键值变化时打印 —— 直接写在渲染体里会每次渲染都刷一条，
@@ -152,7 +154,8 @@ export function useListeningPresence() {
     return {
         // 被婉拒的房间不再展示存在感：那不是"在一起听"
         room: room?.status === "declined" ? null : room,
-        name: session?.alias || character?.name || "对方",
+        name: room?.isGroup ? session?.groupName || "群成员" : session?.alias || character?.name || "对方",
+        members,
         avatar: character?.avatar || undefined,
         userName: user?.name || "你",
         userAvatar: user?.avatarUrl,
@@ -256,7 +259,7 @@ export function ListeningPlanets({ presence, playing }: { presence: ReturnType<t
  */
 export function ListeningPlayerPresence() {
     const presence = useListeningPresence();
-    const player = useMusicPlayerOptional();
+    const player = useMusicControlsOptional();
     const [open, setOpen] = useState(false);
     const room = presence.room;
 
@@ -304,13 +307,14 @@ export function ListeningPlayerPresence() {
                             <span className="listening-member-avatar"><ListeningAvatar src={presence.userAvatar} name={presence.userName} /></span>
                             <span>{presence.userName}<small>你</small></span>
                         </div>
-                        <div className="listening-member">
+                        {!room.isGroup ? <div className="listening-member">
                             <span className="listening-member-avatar"><ListeningAvatar src={presence.avatar} name={presence.name} /></span>
                             <span>
                                 {presence.name}
                                 <small>{room.status === "invited" ? "邀请中" : player?.isPlaying ? "一起听中" : "音乐已暂停"}</small>
                             </span>
                         </div>
+                        : presence.members.map(member => <div className="listening-member" key={member.characterId}><span className="listening-member-avatar"><ListeningAvatar src={member.avatar} name={member.name}/></span><span>{member.name}<small>{member.status === "invited" ? "等待回应" : member.status === "declined" ? "未加入" : player?.isPlaying ? "一起听中" : "音乐已暂停"}</small></span></div>)}
                         <button
                             className="listening-end"
                             onClick={() => {

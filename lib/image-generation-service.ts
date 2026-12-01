@@ -742,6 +742,10 @@ export async function fetchNovelAiModels(apiKey: string): Promise<string[]> {
 
 export async function generateImageFromConfiguredApi(params: {
   description: string;
+  /** Explicit source for world maps/scenes; does not apply the character face crop. */
+  referenceImageDataUrl?: string;
+  persistResult?: boolean;
+  includeCharacterFeatures?: boolean;
   characterId?: string;
   /** 内容所属 APP；用于按“角色 > APP > 全局”解析生图方案。 */
   appId?: string;
@@ -762,6 +766,7 @@ export async function generateImageFromConfiguredApi(params: {
   const description = params.description.trim();
   if (!description) return null;
 
+  if (params.referenceImageDataUrl && settings.provider === "novelai") throw new Error("当前 NovelAI 方案不支持原图修改，请选择支持图像编辑的 OpenAI 兼容方案");
   // NovelAI 模式
   if (settings.provider === "novelai") {
     const naiApiKey = settings.novelai?.apiKey?.trim();
@@ -793,7 +798,7 @@ export async function generateImageFromConfiguredApi(params: {
     const mimeType = data.mimeType || "image/png";
     const blob = base64ToBlob(data.b64, mimeType);
     throwIfAborted(params.signal);
-    const mediaRef = await storeMediaBlob(blob, mimeType, "image");
+    const mediaRef = params.persistResult === false ? "" : await storeMediaBlob(blob, mimeType, "image");
     throwIfAborted(params.signal);
     return {
       mediaRef,
@@ -823,11 +828,11 @@ export async function generateImageFromConfiguredApi(params: {
     ? await getChatImageFromIndexedDB(reference.assetId)
     : null;
   throwIfAborted(params.signal);
-  const referenceImageDataUrl = rawReferenceImageDataUrl
+  const referenceImageDataUrl = params.referenceImageDataUrl || (rawReferenceImageDataUrl
     ? await normalizeReferenceImageForEdit(rawReferenceImageDataUrl, reference?.faceCrop)
-    : null;
+    : null);
   throwIfAborted(params.signal);
-  const characterPrompt = reference?.featurePrompt?.trim() || "";
+  const characterPrompt = params.includeCharacterFeatures === false ? "" : reference?.featurePrompt?.trim() || "";
   const prompt = mergePrompt(
     characterPrompt ? `${description}\n\n【角色固定外观】${characterPrompt}` : description,
     openaiSettings.extraPrompt,
@@ -841,7 +846,7 @@ export async function generateImageFromConfiguredApi(params: {
   const mimeType = data.mimeType || "image/png";
   const blob = base64ToBlob(data.b64, mimeType);
   throwIfAborted(params.signal);
-  const mediaRef = await storeMediaBlob(blob, mimeType, "image");
+  const mediaRef = params.persistResult === false ? "" : await storeMediaBlob(blob, mimeType, "image");
   throwIfAborted(params.signal);
   return {
     mediaRef,

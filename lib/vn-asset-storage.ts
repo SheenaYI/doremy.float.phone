@@ -2,6 +2,7 @@
 // VN scene/sprite asset management.
 // Metadata in localStorage, binary data in IndexedDB via theme-storage.
 
+import { hasVnAssetReference } from "./vn-asset-references";
 import { saveThemeAssetFromBlob, deleteThemeAsset, getThemeAssetMap } from "./theme-storage";
 import { kvGet, kvSet, registerKvMigration } from "./kv-db";
 
@@ -19,6 +20,7 @@ export interface VnAssetLayout {
 }
 
 export interface VnSceneAsset {
+  usage?: "cg";
   id: string;
   characterId: string;
   name: string;
@@ -90,7 +92,7 @@ export async function deleteVnScene(id: string): Promise<void> {
   if (idx === -1) return;
   const [removed] = scenes.splice(idx, 1);
   writeScenes(scenes);
-  await deleteThemeAsset(removed.assetId);
+  if (!hasVnAssetReference(removed.assetId)) await deleteThemeAsset(removed.assetId);
 }
 
 // ── Sprite CRUD ──
@@ -121,7 +123,7 @@ export async function deleteVnSprite(id: string): Promise<void> {
   if (idx === -1) return;
   const [removed] = sprites.splice(idx, 1);
   writeSprites(sprites);
-  await deleteThemeAsset(removed.assetId);
+  if (!hasVnAssetReference(removed.assetId)) await deleteThemeAsset(removed.assetId);
 }
 
 // ── Layout update ──
@@ -172,7 +174,7 @@ export function getVnSpriteLayout(key: string, characterId?: string): VnAssetLay
 // ── Prompt injection helpers ──
 
 export function getVnSceneNames(characterId: string): string {
-  const scenes = loadVnScenes(characterId);
+  const scenes = loadVnScenes(characterId).filter(s=>s.usage!=="cg");
   if (scenes.length === 0) return "暂无";
   return scenes.map((s) => s.name).join("，");
 }
@@ -219,4 +221,11 @@ export async function resolveVnAssetMap(
     }
   }
   return result;
+}
+
+export function addVnSceneReference(characterId:string,name:string,assetId:string,usage?:"cg"):VnSceneAsset {
+  const scene:VnSceneAsset={id:`vn_scene_${crypto.randomUUID()}`,characterId,name,assetId,usage};writeScenes([...readScenes(),scene]);return scene;
+}
+export function addVnSpriteReference(characterId:string,key:string,assetId:string):VnSpriteAsset {
+  const sprite:VnSpriteAsset={id:`vn_sprite_${crypto.randomUUID()}`,characterId,key,assetId};writeSprites([...readSprites(),sprite]);return sprite;
 }

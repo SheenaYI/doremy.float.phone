@@ -21,8 +21,9 @@ import { prepareShortTermContext } from "./short-term-assembler";
 import { buildCalendarScheduleMarker } from "./calendar-storage";
 import { getWeekStartIso } from "./calendar-utils";
 import { parseVnResponse } from "./vn-parser";
+import { loadWorldData } from "./world-storage";
 import type { VnMessage } from "./vn-storage";
-import { createOrGetVnSession, formatBeatsForPrompt, loadVnConfig } from "./vn-storage";
+import { createOrGetVnSession, getVnSessionById, formatBeatsForPrompt, loadVnConfig } from "./vn-storage";
 import { DEFAULT_VN_BILINGUAL_PROMPT, resolveBilingualPrompt } from "./bilingual-prompt-defaults";
 
 export const DEFAULT_VN_SUMMARY_PROMPT = "以下是{{char}}与{{user}}在漫卷模式中的一段对话。请用 200 字以内的中文纯文本总结关键剧情、关系变化和情感走向。若提供了此前的章节总结，请结合此前总结与这段最新对话，输出更新后的完整章节总结，不要遗漏此前已发生的重要事件。只输出一段连续纯文本，不要 Markdown 标题、加粗、列表、分隔线，也不要写「章节归档」「一、重要情节」这类分节标题。";
@@ -61,7 +62,7 @@ function toHistoryMessage(message: VnMessage): ChatMessage {
   };
 }
 
-export function resolveVnConfigs(characterId: string): {
+export function resolveVnConfigs(characterId: string, worldMode = false): {
   apiConfig: ApiConfig;
   preset: PresetConfig | null;
   regexes: RegexConfig[];
@@ -73,7 +74,9 @@ export function resolveVnConfigs(characterId: string): {
   }
 
   const bindings = loadBindingConfig();
-  const activeSlot = resolveBinding(bindings, characterId, "vn");
+  const bindingSlot = resolveBinding(bindings, characterId, "vn");
+  const worldPrefs: Partial<import("./world-types").WorldPreferences> = worldMode ? loadWorldData().prefs : {};
+  const activeSlot = { ...bindingSlot, apiConfigId: worldPrefs.apiId || bindingSlot.apiConfigId, presetId: worldPrefs.presetId || bindingSlot.presetId };
   if (!activeSlot.apiConfigId) {
     throw new ChatEngineError(
       `No API Configuration bound for ${character.name}. Please go to Settings -> 绑定管理 -> 漫卷 to assign one.`
@@ -109,15 +112,15 @@ export function resolveVnConfigs(characterId: string): {
 export async function generateVnCompletion(
   characterId: string,
   history: VnMessage[],
-  options?: { chapterIndex?: number; directorPrompt?: string }
+  options?: { chapterIndex?: number; directorPrompt?: string; sessionId?: string; signal?: AbortSignal }
 ): Promise<VnGenerationResult> {
   const character = loadCharacters().find((c) => c.id === characterId);
   if (!character) {
     throw new ChatEngineError(`Character not found: ${characterId}`);
   }
 
-  const { apiConfig, preset, regexes, worldBooks } = resolveVnConfigs(characterId);
-  const llmMessages = await measureAsync("prompt.vn.total", () => buildVnPromptMessages(characterId, history, preset, regexes, worldBooks, options?.chapterIndex));
+  const { apiConfig, preset, regexes, worldBooks } = resolveVnConfigs(characterId, Boolean(options?.sessionId && getVnSessionById(options.sessionId)?.worldContext));
+  const llmMessages = await measureAsync("prompt.vn.total", () => buildVnPromptMessages(characterId, history, preset, regexes, worldBooks, options?.chapterIndex, options?.sessionId));
 
   if (options?.directorPrompt?.trim()) llmMessages.push({ role: "system", content: `本轮导演要求（保留输出结构）：\n${options.directorPrompt.trim()}` });
   const rawOutput = await sendLLMRequest(apiConfig, preset, llmMessages, regexes, {
@@ -125,6 +128,7 @@ export async function generateVnCompletion(
   }, {
     appId: "vn",
     appTags: ["vn"],
+    signal: options?.signal,
   });
 
   const parsed = parseVnResponse(rawOutput);
@@ -140,13 +144,14 @@ export async function generateVnCompletion(
   };
 }
 
-async function buildVnPromptMessages(
+export async function buildVnPromptMessages(
   characterId: string,
   history: VnMessage[],
   preset: PresetConfig | null,
   regexes: RegexConfig[],
   worldBooks: WorldBookConfig[],
-  chapterIndex?: number
+  chapterIndex?: number,
+  sessionId?: string
 ): Promise<LLMMessage[]> {
   const character = loadCharacters().find((c) => c.id === characterId);
   if (!character) {
@@ -154,7 +159,8 @@ async function buildVnPromptMessages(
   }
 
   const userIdentity = resolveUserIdentity(characterId, "vn");
-  const vnSession = createOrGetVnSession(characterId);
+  const vnSession = sessionId ? getVnSessionById(sessionId) : createOrGetVnSession(characterId);
+  if (!vnSession || vnSession.characterId !== characterId) throw new ChatEngineError("会面存档不存在或角色不匹配");
   const activeChapterIndex = typeof chapterIndex === "number" ? chapterIndex : vnSession.activeChapterIndex;
   // 只把当前章节的最近窗口送进 prompt；更早内容由章节摘要/每轮 summary 承担。
   const chapterHistory = history.filter((message) => message.chapterIndex === activeChapterIndex);
@@ -254,11 +260,15 @@ async function buildVnPromptMessages(
       return { vnBeats: beatsList, vnCurrentBeat: currentBeat };
     })(),
   });
+  if (vnSession.worldContext) {
+    const { buildWorldMeetingInstruction } = await import("./world-engine");
+    promptMessages.push({role:"system",content:await buildWorldMeetingInstruction(vnSession.worldContext)});
+  }
   const statusConfig = getVnStatusConfig(characterId);
   if (isVnStatusActive(statusConfig)) {
     promptMessages.push({ role: "system", content: buildVnStatusInstruction(statusConfig) });
   }
-  const preferences = buildVnGenerationInstruction(characterId);
+  const preferences = buildVnGenerationInstruction(characterId, vnSession.worldContext ? vnSession.id : undefined);
   if (preferences) promptMessages.push({ role: "system", content: `漫卷生成偏好（保留预设要求的输出结构）：\n${preferences}` });
   return promptMessages;
 }

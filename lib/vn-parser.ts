@@ -65,6 +65,8 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
 
     // Parse bg and sprite attributes
     const bgMatch = attrs.match(/bg\s*=\s*"([^"]*)"/i);
+    const actorMatch = attrs.match(/actor\s*=\s*"([^"]*)"/i);
+    const actor = actorMatch ? decodeXmlEntities(actorMatch[1]) : undefined;
     const spriteMatch = attrs.match(/sprite\s*=\s*"([^"]*)"/i);
 
     if (bgMatch) lastBg = decodeXmlEntities(bgMatch[1]);
@@ -86,6 +88,7 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
         frames.push({
           bg: lastBg,
           sprite: lastSprite,
+          ...(actor ? { actorId: actor } : {}),
           speaker: dialogueMatch[1].trim(),
           text: dialogueMatch[2].trim(),
         });
@@ -94,6 +97,7 @@ export function parseVnResponse(rawText: string): VnParsedResponse {
         frames.push({
           bg: lastBg,
           sprite: lastSprite,
+          ...(actor ? { actorId: actor } : {}),
           text: line,
         });
       }

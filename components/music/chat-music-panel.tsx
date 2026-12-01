@@ -26,7 +26,7 @@ export function ChatMusicPanel({ name, avatar, isGroup, busy, onInvite, onClose 
     // 那种情况下应当只是显示"当前没有在放的歌"，而不是抛错把整棵子树打挂。
     const music = useMusicPlayerOptional();
     const track = music?.currentTrack ?? null;
-    const disabled = Boolean(busy) || Boolean(isGroup);
+    const disabled = Boolean(busy);
 
     return (
         <div className="modal-overlay" onClick={onClose}>
@@ -79,9 +79,9 @@ export function ChatMusicPanel({ name, avatar, isGroup, busy, onInvite, onClose 
                     </div>
 
                     {isGroup && (
-                        <div className="ts-12" style={{ color: "var(--c-icon)" }}>一起听只能在私聊里发起。</div>
+                        <div className="ts-12" style={{ color: "var(--c-icon)" }}>邀请群成员一起听，每位角色会分别回应。</div>
                     )}
-                    {busy && !isGroup && (
+                    {busy && (
                         <div className="ts-12" style={{ color: "var(--c-icon)" }}>对方正在回复，请稍后再邀请。</div>
                     )}
 

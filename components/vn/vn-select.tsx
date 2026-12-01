@@ -10,6 +10,9 @@ import { loadVnConfig, saveVnConfig } from "@/lib/vn-storage";
 import { Toggle } from "@/components/ui/form";
 
 interface VnSelectProps {
+  onSettings?: () => void;
+  characterIds?: string[];
+  renderImage?: (characterId:string,avatar?:string)=>import("react").ReactNode;
   onClose: () => void;
   onSelect: (characterId: string) => void;
   vnTheme?: string;
@@ -40,7 +43,7 @@ function hashGradient(id: string, theme: string): string {
   return `linear-gradient(180deg, hsl(${h1}, ${s1}%, ${l1}%) 0%, hsl(${h2}, ${s2}%, ${l2}%) 100%)`;
 }
 
-export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAssets }: VnSelectProps) {
+export function VnSelect({ onSettings, characterIds, renderImage, onClose, onSelect, vnTheme, onThemeChange, onOpenAssets }: VnSelectProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -52,14 +55,14 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
 
   const currentTheme = vnTheme || "default";
   const characters = useMemo(() => {
-    return loadCharacters().map((c) => ({
+    return loadCharacters().filter(c=>!characterIds||characterIds.includes(c.id)).map((c) => ({
       id: c.id,
       name: c.name,
       subtitle: c.personality?.slice(0, 20) || undefined,
       avatar: c.avatar || undefined,
       gradient: hashGradient(c.id, currentTheme),
     }));
-  }, [currentTheme]);
+  }, [currentTheme, characterIds]);
 
   const handleSelect = (id: string) => {
     if (activeId === id) {
@@ -70,6 +73,7 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
   };
 
   const openSettings = () => {
+    if (onSettings) { onSettings(); return; }
     setEditingPrompt(loadMemoryConfig().vnSummaryPrompt?.trim() || DEFAULT_VN_SUMMARY_PROMPT);
     setExpandedPromptPanel(null);
     setShowSettings(true);
@@ -481,9 +485,9 @@ export function VnSelect({ onClose, onSelect, vnTheme, onThemeChange, onOpenAsse
               <div
                 className="vns-strip-bg"
                 style={{
-                  background: char.avatar ? `url(${char.avatar}) center/cover` : char.gradient,
+                  background: renderImage ? "#edf1ec" : char.avatar ? `url(${char.avatar}) center/cover` : char.gradient,
                 }}
-              />
+              >{renderImage?.(char.id,char.avatar)}</div>
               <div className="vns-strip-info">
                 <span className="vns-strip-name">{char.name}</span>
                 <span className="vns-strip-sub">{char.subtitle}</span>

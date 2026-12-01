@@ -106,6 +106,13 @@ export async function storeMediaBase64(b64: string, declaredMime?: string): Prom
 }
 
 export async function loadMediaBlob(ref: string): Promise<{ blob: Blob; mimeType: string; category: MediaCacheEntry["mediaCategory"] } | null> {
+    if (ref.startsWith("theme-asset://")) {
+        const { getThemeAssetDataUrl } = await import("./theme-storage");
+        const url = await getThemeAssetDataUrl(ref.slice("theme-asset://".length));
+        if (!url) return null;
+        const blob = await fetch(url).then(r=>r.blob());
+        return {blob,mimeType:blob.type||"image/png",category:"image"};
+    }
     const id = ref.startsWith(MEDIA_STORE_PROTOCOL) ? ref.slice(MEDIA_STORE_PROTOCOL.length) : ref;
     const entry = await getDb().entries.get(id);
     if (!entry) return null;

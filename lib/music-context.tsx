@@ -96,6 +96,7 @@ function persistQueue(q: MusicTrack[]): void {
 
 export function MusicProvider({ children }: { children: ReactNode }) {
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const progressEpochRef = useRef(0);
     const blobUrlRef = useRef<string | null>(null);
 
     const [currentTrack, setCurrentTrack] = useState<MusicTrack | null>(null);
@@ -124,6 +125,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         audio.volume = 0.8;
         audioRef.current = audio;
 
+        audio.addEventListener("seeking", () => { progressEpochRef.current += 1; });
         audio.addEventListener("timeupdate", () => {
             setCurrentTime(audio.currentTime);
         });
@@ -438,6 +440,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
                 selectedTrack: currentTrack,
                 isPlaying,
                 currentTime,
+                progressEpoch: progressEpochRef.current,
                 duration,
                 playMode,
                 queue,

@@ -5,6 +5,7 @@ import { ArrowLeft, Plus, BookOpen, Trash2, RotateCcw, Layers3, X, Eye, EyeOff }
 import { loadCharacters } from "@/lib/character-storage";
 import {
   createOrGetVnSession,
+  getVnSessionById,
   createVnVolume,
   loadVnVolumes,
   startNewChapter,
@@ -23,6 +24,7 @@ import { VnVolumeTicket } from "./vn-volume-ticket";
 import { summarizeVnChapter } from "@/lib/vn-engine";
 
 interface VnChaptersProps {
+  sessionId?: string;
   characterId: string;
   onClose: () => void;
   onSelect: (chapterIndex: number) => void;
@@ -35,7 +37,7 @@ function getNodeX(index: number): number {
   return positions[index % positions.length];
 }
 
-export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChaptersProps) {
+export function VnChapters({ sessionId, characterId, onClose, onSelect, vnTheme }: VnChaptersProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
   const [, forceUpdate] = useState(0);
@@ -74,12 +76,12 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
   }, [characterId]);
 
   const session = useMemo(() => {
-    return createOrGetVnSession(characterId);
-  }, [characterId]);
+    return (sessionId ? getVnSessionById(sessionId)! : createOrGetVnSession(characterId));
+  }, [characterId, sessionId]);
 
   // 章节实时取自存储：恢复无主剧情等操作会替换缓存里的会话对象，
   // 沿用 useMemo 里的旧引用会让星空页继续停在恢复前的空章节上。
-  const chapters = createOrGetVnSession(characterId).chapters;
+  const chapters = (sessionId ? getVnSessionById(sessionId)! : createOrGetVnSession(characterId)).chapters;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -166,7 +168,7 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
     }
   }, [characterId]);
 
-  const liveSession = createOrGetVnSession(characterId);
+  const liveSession = (sessionId ? getVnSessionById(sessionId)! : createOrGetVnSession(characterId));
   const volumes = liveSession.volumes ?? [];
   const volumeById = useMemo(() => new Map(volumes.map(volume => [volume.id, volume])), [volumes]);
   const starItems = useMemo(() => {
@@ -239,13 +241,13 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
     try {
       // 先把未归档/未总结的章节补齐；合册读取的是补完后的 live session。
       for (const id of ids) {
-        const chapter = createOrGetVnSession(characterId).chapters.find(item => item.id === id);
+        const chapter = (sessionId ? getVnSessionById(sessionId)! : createOrGetVnSession(characterId)).chapters.find(item => item.id === id);
         if (!chapter) continue;
         if (!chapter.archived) {
           setVolumeProgress(`归档「${chapter.title}」…`);
           archiveChapter(liveSession.id, chapter.index);
         }
-        const fresh = createOrGetVnSession(characterId).chapters.find(item => item.id === id);
+        const fresh = (sessionId ? getVnSessionById(sessionId)! : createOrGetVnSession(characterId)).chapters.find(item => item.id === id);
         if (fresh && !fresh.summaryContent?.trim()) {
           setVolumeProgress(`生成「${fresh.title}」的章节总结…`);
           const messages = loadVnMessagesForChapter(liveSession.id, fresh.index);
@@ -259,7 +261,7 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
           });
         }
       }
-      const current = createOrGetVnSession(characterId);
+      const current = (sessionId ? getVnSessionById(sessionId)! : createOrGetVnSession(characterId));
       const chapterList = ids
         .map(id => current.chapters.find(chapter => chapter.id === id))
         .filter((chapter): chapter is (typeof current.chapters)[number] => Boolean(chapter));
@@ -665,7 +667,7 @@ export function VnChapters({ characterId, onClose, onSelect, vnTheme }: VnChapte
           >
             <Layers3 size={18} />
           </button>
-          <button className="vnc-btn" title="检查无主剧情" onClick={() => void checkOrphans()} disabled={orphanChecking}>
+          <button className="vnc-btn" title="检查无主剧情" hidden={!!session.worldContext} onClick={() => void checkOrphans()} disabled={orphanChecking}>
             <RotateCcw size={18} />
           </button>
         </div>

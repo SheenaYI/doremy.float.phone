@@ -327,7 +327,7 @@ export const CONTENT_APP_LABELS: Record<ContentAppId, string> = {
     interview_magazine: "在场",
     moments: "朋友圈",
     group_chat: "群聊",
-    vn: "漫卷",
+    vn: "世界（原漫卷）",
     adventure: "冒险",
 };
 

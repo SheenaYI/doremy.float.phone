@@ -1,6 +1,11 @@
 // components/music/music-app.tsx — Music App main page (immersive, no PageShell)
 "use client";
 
+import { useMusicTheme, saveMusicThemeMode, type MusicThemeMode } from "@/lib/music-theme";
+import { Headphones } from "lucide-react";
+import privateStyles from "./music-private.module.css";
+import ListeningLibrary from "./listening-library";
+
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import {
     loadAllTracks, saveTrack, deleteTrack,
@@ -32,12 +37,12 @@ import {
 } from "@/lib/music-bg";
 
 type Props = { onClose: () => void };
-type TabId = "recommend" | "mine" | "search" | "local";
+type TabId = "recommend" | "mine" | "search" | "local" | "together";
 
 export default function MusicApp({ onClose }: Props) {
     const [tracks, setTracks] = useState<MusicTrack[]>([]);
     const [loading, setLoading] = useState(true);
-    const [tab, setTab] = useState<TabId>("local");
+    const [tab, setTab] = useState<TabId>("together");
     const [hasNetease, setHasNetease] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showCssEditor, setShowCssEditor] = useState(false);
@@ -53,6 +58,7 @@ export default function MusicApp({ onClose }: Props) {
     const musicLoadingFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [bgCfg, setBgCfg] = useState<MusicBgConfig>(() => loadMusicBg());
     const player = useMusicControls();
+    const musicTheme = useMusicTheme();
 
     useEffect(() => {
         const handleBgChange = () => setBgCfg(loadMusicBg());
@@ -75,7 +81,7 @@ export default function MusicApp({ onClose }: Props) {
         loadAllTracks().then(t => { setTracks(t); setLoading(false); });
         const neteaseOk = isNeteaseConfigured();
         setHasNetease(neteaseOk);
-        if (neteaseOk) setTab("recommend");
+
         setCustomCss(kvGet("music-custom-css") || "");
         // Load cached playlists immediately, then refresh from API
         if (neteaseOk) {
@@ -278,7 +284,7 @@ export default function MusicApp({ onClose }: Props) {
     };
 
     return (
-        <div className="music-app" style={appBgStyle(bgCfg)} {...(player.currentTrack ? { "data-nowbar": "" } : {})}>
+        <div className={`music-app ${privateStyles.app}`} data-music-theme={musicTheme.resolved} style={appBgStyle(bgCfg, musicTheme.resolved)} {...(player.currentTrack ? { "data-nowbar": "" } : {})}>
             {customCss && <SessionCustomCSS css={customCss} scope=".music-app" />}
             {musicToast && (
                 <div className="music-toast-overlay">
@@ -307,7 +313,7 @@ export default function MusicApp({ onClose }: Props) {
                     </button>
                 </div>
                 <div className="music-header-title">
-                    {dailyView ? "每日推荐" : activePlaylist && tab === "recommend" ? "歌单详情" : tab === "recommend" ? "" : tab === "search" ? "搜索" : tab === "mine" ? "我的" : "本地音乐"}
+                    {dailyView ? "每日推荐" : activePlaylist && tab === "recommend" ? "歌单详情" : tab === "recommend" ? "发现" : tab === "search" ? "搜索" : tab === "mine" ? "我的" : tab === "together" ? "一起听" : "本地音乐"}
                 </div>
                 <div className="music-header-right">
                     <button className="music-header-action" onClick={() => setShowSettings(true)} title="设置">
@@ -318,6 +324,11 @@ export default function MusicApp({ onClose }: Props) {
                 </div>
             </div>
 
+            {tab !== "together" && tab !== "search" && <nav className={privateStyles.libraryNav} aria-label="音乐库分类">
+                {hasNetease && <><button aria-pressed={tab === "recommend"} onClick={() => { setTab("recommend"); setActivePlaylist(null); setDailyView(null); }}>发现</button><button aria-pressed={tab === "mine"} onClick={() => { setTab("mine"); setActivePlaylist(null); setDailyView(null); }}>我的歌单</button></>}
+                <button aria-pressed={tab === "local"} onClick={() => { setTab("local"); setActivePlaylist(null); setDailyView(null); }}>本地音乐</button>
+            </nav>}
+            {tab === "together" && <ListeningLibrary tracks={tracks}/>}
             {/* Tab content */}
             {tab === "recommend" && hasNetease && (dailyView ? (
                 <DailySongsPage
@@ -418,12 +429,6 @@ export default function MusicApp({ onClose }: Props) {
             <div className="music-bottom-dock">
             {player.currentTrack && (
                 <div className="music-now-bar" onClick={player.openFullPlayer}>
-                    <div className="music-birds">
-                        <img src="/birds/小鸟1.png" className="music-bird bird-1" alt="bird" />
-                        <img src="/birds/小鸟2.png" className="music-bird bird-2" alt="bird" />
-                        <img src="/birds/小鸟3.png" className="music-bird bird-3" alt="bird" />
-                        <img src="/birds/小鸟4.png" className="music-bird bird-4" alt="bird" />
-                    </div>
                     <div className="music-now-bar-cover" {...(player.isPlaying ? { "data-playing": "" } : {})}>
                         {player.currentTrack.coverUrl ? (
                             <img src={player.currentTrack.coverUrl} alt="" />
@@ -435,22 +440,22 @@ export default function MusicApp({ onClose }: Props) {
                             </div>
                         )}
                     </div>
-                    <div className="music-now-bar-info">
-                        <div className="music-now-bar-title">{player.currentTrack.title}</div>
-                        <div className="music-now-bar-artist">{player.currentTrack.artist}</div>
-                    </div>
+                    <button className="music-now-bar-info" aria-label={`打开${player.currentTrack.title}播放器`} onClick={event => { event.stopPropagation(); player.openFullPlayer(); }}>
+                        <span className="music-now-bar-title">{player.currentTrack.title}</span>
+                        <span className="music-now-bar-artist">{player.currentTrack.artist}</span>
+                    </button>
                     <div className="music-now-bar-controls">
-                        <button className="music-now-bar-btn" onClick={(e) => { e.stopPropagation(); player.prev(); }}>
+                        <button className="music-now-bar-btn" aria-label="上一首" onClick={(e) => { e.stopPropagation(); player.prev(); }}>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" /></svg>
                         </button>
-                        <button className="music-now-bar-btn" onClick={(e) => { e.stopPropagation(); player.togglePlay(); }}>
+                        <button className="music-now-bar-btn" aria-label={player.isPlaying ? "暂停音乐" : "继续播放"} onClick={(e) => { e.stopPropagation(); player.togglePlay(); }}>
                             {player.isPlaying ? (
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></svg>
                             ) : (
                                 <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
                             )}
                         </button>
-                        <button className="music-now-bar-btn" onClick={(e) => { e.stopPropagation(); player.next(); }}>
+                        <button className="music-now-bar-btn" aria-label="下一首" onClick={(e) => { e.stopPropagation(); player.next(); }}>
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm8.5 0h2V6h-2v12z" /></svg>
                         </button>
                     </div>
@@ -459,28 +464,9 @@ export default function MusicApp({ onClose }: Props) {
 
             {/* Bottom tab bar */}
             <div className="music-tabbar">
-                {hasNetease && (
-                    <button className="music-tabbar-item" {...(tab === "recommend" ? { "data-active": "" } : {})} onClick={() => { setTab("recommend"); setActivePlaylist(null); setDailyView(null); }}>
-                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5V21h-6v-6h-6v6H3z" /></svg>
-                        <span>推荐</span>
-                    </button>
-                )}
-                {hasNetease && (
-                    <button className="music-tabbar-item" {...(tab === "search" ? { "data-active": "" } : {})} onClick={() => setTab("search")}>
-                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                        <span>搜索</span>
-                    </button>
-                )}
-                {hasNetease && (
-                    <button className="music-tabbar-item" {...(tab === "mine" ? { "data-active": "" } : {})} onClick={() => { setTab("mine"); setActivePlaylist(null); }}>
-                        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5" /></svg>
-                        <span>我的</span>
-                    </button>
-                )}
-                <button className="music-tabbar-item" {...(tab === "local" ? { "data-active": "" } : {})} onClick={() => { setTab("local"); setActivePlaylist(null); }}>
-                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
-                    <span>本地</span>
-                </button>
+                <button className="music-tabbar-item" data-active={tab === "together" ? "" : undefined} aria-label="一起听" onClick={() => { setTab("together"); setActivePlaylist(null); setDailyView(null); }}><Headphones size={21}/><span>一起听</span></button>
+                <button className="music-tabbar-item" data-active={tab !== "together" && tab !== "search" ? "" : undefined} aria-label="音乐库" onClick={() => { setTab(hasNetease ? "recommend" : "local"); setActivePlaylist(null); setDailyView(null); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>音乐库</span></button>
+                {hasNetease && <button className="music-tabbar-item" data-active={tab === "search" ? "" : undefined} aria-label="搜索音乐" onClick={() => { setTab("search"); setActivePlaylist(null); setDailyView(null); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>搜索</span></button>}
             </div>
             </div>
 
@@ -1497,6 +1483,7 @@ function PlaylistsTab({ player, formatTime, onPlayNetease, onPlayAll, activePlay
 
 // ── Settings Tab ──
 function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: () => void }) {
+    const musicTheme = useMusicTheme();
     const [config, setConfig] = useState<MusicApiConfig>(() => loadMusicApiConfig());
     const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
     const [testing, setTesting] = useState(false);
@@ -1659,12 +1646,18 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
         <div className="music-settings">
             <div className="music-settings-header">
                 <h2>设置</h2>
-                <button className="music-settings-close" onClick={onBack}>
+                <button className="music-settings-close" aria-label="关闭音乐设置" onClick={onBack}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                 </button>
             </div>
 
             <div className="music-settings-body">
+                <section className="music-settings-section" aria-label="音乐配色">
+                    <div className="music-settings-label">音乐配色</div>
+                    <div className={privateStyles.themePicker} role="group" aria-label="音乐配色选择">
+                        {([["light", "日间"], ["dark", "夜间"], ["auto", "跟随系统"]] as [MusicThemeMode, string][]).map(([value, label]) => <button key={value} type="button" aria-pressed={musicTheme.mode === value} onClick={() => saveMusicThemeMode(value)}>{label}</button>)}
+                    </div>
+                </section>
                 <div className="music-settings-section">
                     <div className="music-settings-label">网易云 API 地址</div>
                     <div className="music-settings-hint">默认使用公共服务，也可以改成自己的 NeteaseCloudMusicApi 地址</div>

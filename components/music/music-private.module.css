@@ -1,0 +1,57 @@
+/* Scoped adaptation of momo's music layout. No selectors can reach the chat room. */
+.app:global(.music-app){background-image:none;background-color:var(--c-music-bg)}
+.app :global(.music-header){display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:10px;padding-inline:20px;height:54px}
+.app :global(.music-header-action){display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--c-music-surface);box-shadow:none}
+.app :global(.music-header-title){font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app :global(.music-bottom-dock){background:none;border:0;box-shadow:none;backdrop-filter:none;padding-inline:16px}
+.app :global(.music-tabbar){display:flex;gap:4px;margin:8px 0 max(10px,env(safe-area-inset-bottom));padding:5px;border-radius:28px;background:var(--c-music-panel);border:1px solid var(--c-music-surface-solid);box-shadow:0 4px 18px #0001}
+.app :global(.music-tabbar-item){flex:1;min-width:0;min-height:46px;flex-direction:row;justify-content:center;gap:7px;border-radius:24px;padding:8px;font-size:12px}
+.app :global(.music-tabbar-item[data-active]){background:var(--c-music-surface);color:var(--c-music-text)}
+.app :global(.music-greet){padding-top:12px}.app :global(.music-greet-hello){font-size:27px;letter-spacing:-.02em}.app :global(.music-greet-sub){font-size:13px;line-height:1.7;margin-top:7px}
+.app :global(.music-search-entry){border-radius:13px;box-shadow:none}.app :global(.music-rail-cover){border-radius:8px;box-shadow:none}.app :global(.music-rail-name){font-size:13px;font-weight:500;line-height:1.45}
+.app :global(.music-mine-hero-body){display:grid;grid-template-columns:48px minmax(0,1fr);text-align:left;gap:4px 13px;align-items:center;padding:14px 0}
+.app :global(.music-mine-ava){width:48px;height:48px;box-shadow:none;grid-row:1 / span 2}.app :global(.music-mine-name){margin:0;font-size:21px;letter-spacing:-.02em}.app :global(.music-mine-sig){margin:0;max-width:100%;grid-column:2;font-size:12px}
+.app :global(.music-mine-stats){grid-column:1 / -1;flex-wrap:wrap;gap:14px;margin-top:12px}.app :global(.music-mine-chips){grid-column:1 / -1;gap:8px;margin-top:13px}
+.app :global(.music-mine-chips button){border-radius:14px;min-height:44px;background:var(--c-music-surface);box-shadow:none;backdrop-filter:none}
+.app :global(.music-mine-cover-card){width:140px;flex:0 0 140px;transform:none}.app :global(.music-mine-cover-card img){width:140px;height:140px;border-radius:8px;box-shadow:none}
+.app :global(.music-mine-subtabs){gap:18px;overflow-x:auto}.app :global(.music-mine-subtabs button){flex-shrink:0;font-size:14px;min-height:44px}
+.app :global(.music-bottom-dock .music-now-bar){background:var(--c-music-panel);backdrop-filter:none;border:1px solid var(--c-music-surface-solid);border-radius:20px;box-shadow:0 3px 14px #0001;overflow:hidden}
+.app :global(button:focus-visible),.app :global(input:focus-visible){outline:2px solid var(--c-music-accent);outline-offset:3px}
+.libraryNav{display:flex;flex-shrink:0;gap:16px;padding:8px 22px 4px;border-bottom:1px solid var(--c-music-surface-solid)}.libraryNav button{font:inherit;font-size:13px;border:0;border-bottom:2px solid transparent;border-radius:0;min-height:44px;padding:8px 0;color:var(--c-music-accent);background:transparent;cursor:pointer}.libraryNav button[aria-pressed=true]{color:var(--c-music-text);border-bottom-color:var(--c-music-text)}
+
+.app[data-music-theme="light"],.player[data-music-theme="light"]{color-scheme:light;
+  --c-music-bg: #f6f5f3;
+  --c-music-bg-mint: rgba(185, 230, 210, 0.45);
+  --c-music-bg-cream: rgba(255, 230, 220, 0.45);
+  --c-music-bg-lime: rgba(215, 238, 205, 0.4);
+  --c-music-bg-mint-dim: rgba(185, 230, 210, 0.25);
+  --c-music-bg-center: rgba(255, 255, 255, 0.8);
+  --c-music-bg-glow: rgba(255, 180, 200, 0.22);
+  --c-music-bg-mist: rgba(200, 220, 250, 0.3);
+  --c-music-surface: rgba(255, 255, 255, 0.68);
+  --c-music-surface-solid: rgba(0, 0, 0, 0.08);
+  --c-music-panel: rgba(255, 255, 255, 0.94);
+  --c-music-glass-dim: rgba(0, 0, 0, 0.04);
+  --c-music-white: #ffffff;
+  --c-music-text: #1d1d1f;
+  --c-music-accent: #6e6e73;
+  --c-music-accent-dim: rgba(0, 0, 0, 0.06);
+  --c-music-primary: #fa2d55;
+  --c-music-primary-dim: rgba(250, 45, 85, 0.12);
+  --c-music-glowtext: #fa2d55;
+  --c-music-gold: rgba(195, 150, 85, 0.35);
+  --c-music-overlay: rgba(0, 0, 0, 0.25);
+  --c-music-liked: #fa2d55;
+}
+.app[data-music-theme="dark"],.player[data-music-theme="dark"]{color-scheme:dark}
+.themePicker{display:flex;gap:4px;padding:4px;border:1px solid var(--c-music-surface-solid);border-radius:14px;margin-top:10px;background:var(--c-music-surface)}.themePicker button{flex:1;min-height:44px;padding:8px 4px;border:0;border-radius:10px;background:transparent;color:var(--c-music-accent);font:inherit;font-size:13px;cursor:pointer}.themePicker button[aria-pressed=true]{background:var(--c-music-panel);color:var(--c-music-text)}
+.player :global(.mp-titles){min-width:0;overflow:hidden;text-align:left}.player :global(.music-player-close){width:44px;height:44px;flex-shrink:0;border-radius:50%;background:var(--c-music-surface)}
+.player :global(.music-queue-drawer),.player :global(.music-playlist-picker){background:var(--c-music-panel);border:1px solid var(--c-music-surface-solid);box-shadow:0 8px 32px #0002;backdrop-filter:none}
+.player[data-music-theme="light"]{--mp-sheet:rgba(255,255,255,.94);--mp-frost:rgba(255,255,255,.75);--mp-frost-border:rgba(0,0,0,.08);--mp-slider-track:rgba(0,0,0,.08);--mp-slider-fill:var(--c-music-text);background:var(--c-music-bg)}
+.player[data-music-theme="light"] :global(.mp-ambient){opacity:.18}.player[data-music-theme="light"] :global(.mp-vignette),.player[data-music-theme="light"] :global(.mp-grain){display:none}
+
+.app :global(button.music-now-bar-info){border:0;background:transparent;padding:0;text-align:left;cursor:pointer;min-height:44px}.app :global(button.music-now-bar-info)>span{display:block}
+
+.player :global(.mp-blob){animation:none}
+.player[data-music-theme="light"] :global(.mp-wave i){background:color-mix(in srgb,var(--c-music-text) 20%,transparent)}
+.player[data-music-theme="light"] :global(.mp-wave i[data-lit]),.player[data-music-theme="light"] :global(.mp-wave i[data-head]){background:var(--c-music-text);box-shadow:none}

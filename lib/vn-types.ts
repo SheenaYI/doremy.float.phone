@@ -1,4 +1,5 @@
 export type VnFrame = {
+  actorId?: string;
   bg?: string;       // scene name (e.g. "教室走廊")
   sprite?: string;   // sprite key (e.g. "沈既川/微笑")
   speaker?: string;  // null = narration
@@ -29,6 +30,7 @@ export type VnBeat = {
 };
 
 export type VnChapterMeta = {
+  visual?: {cgId:string;scope:"scene"|"chapter";sceneName?:string};
   id: string;
   index: number;
   title: string;
@@ -69,6 +71,7 @@ export type VnVolume = {
 };
 
 export type VnSession = {
+  worldContext?: import("./world-types").WorldMeetingContext;
   id: string;
   characterId: string;
   updatedAt: string;

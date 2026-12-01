@@ -3,6 +3,8 @@
 // A vinyl mode is kept as a switchable style for nostalgia.
 "use client";
 
+import privateStyles from "./music-private.module.css";
+import { useMusicTheme } from "@/lib/music-theme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMusicPlayer, type PlayMode } from "@/lib/music-context";
 import { scrollElementWithinContainer } from "@/lib/dom-scroll";
@@ -67,6 +69,7 @@ type BodyView = "cover" | "lyrics";
 
 export default function MusicPlayer() {
     const player = useMusicPlayer();
+    const musicTheme = useMusicTheme();
     const progressRef = useRef<HTMLDivElement>(null);
     const [isDragging, setIsDragging] = useState(false);
     const [dragTime, setDragTime] = useState(0);
@@ -489,7 +492,7 @@ export default function MusicPlayer() {
     const hasLyrics = parsedLyrics.current.length > 0;
     const modeInfo = PLAY_MODE_ICONS[player.playMode];
     const activeLyricText = activeLyricIdx >= 0 ? parsedLyrics.current[activeLyricIdx]?.text : "";
-    const customBg = playerBgStyle(bgCfg);
+    const customBg = playerBgStyle(bgCfg, musicTheme.resolved);
     const ambientVars = {
         "--mp-c1": palette[0],
         "--mp-c2": palette[1],
@@ -498,7 +501,7 @@ export default function MusicPlayer() {
     } as React.CSSProperties;
 
     return (
-        <div className="music-player mp-lumen" style={ambientVars}>
+        <div className={`music-player mp-lumen ${privateStyles.player}`} data-music-theme={musicTheme.resolved} style={ambientVars}>
             {musicToast && (
                 <div className="music-toast-overlay">
                     <div className="music-toast-chip">
@@ -527,7 +530,7 @@ export default function MusicPlayer() {
 
             {/* Header */}
             <div className="mp-top">
-                <button className="music-player-close" onClick={player.closeFullPlayer}>
+                <button className="music-player-close" aria-label="收起播放器" onClick={player.closeFullPlayer}>
                     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
                         <path d="M15 19 8 12l7-7" />
                     </svg>

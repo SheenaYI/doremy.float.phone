@@ -16,6 +16,8 @@ export type MusicControlSnapshot = {
     selectedTrack?: MusicTrack | null;
     isPlaying: boolean;
     currentTime: number;
+    /** Changes on seeking, including small jumps that resemble ordinary progress. */
+    progressEpoch?: number;
     duration: number;
     playMode: PlayMode;
     queue: MusicTrack[];

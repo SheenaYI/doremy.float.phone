@@ -5,8 +5,8 @@ import { loadVnMessagesForChapter, saveVnMessageRevision } from '@/lib/vn-storag
 import { generateVnCompletion } from '@/lib/vn-engine';
 import { parseVnResponse } from '@/lib/vn-parser';
 import type { VnVariant } from '@/lib/vn-types';
-export function VnRoundReview({ characterId, sessionId, chapterIndex, onClose, onAdopt }: {
-  characterId: string; sessionId: string; chapterIndex: number; onClose: () => void; onAdopt: () => void;
+export function VnRoundReview({ characterId, sessionId, chapterIndex, onClose, onAdopt, onHistory }: {
+  characterId: string; sessionId: string; chapterIndex: number; onClose: () => void; onAdopt: () => void; onHistory?: () => void;
 }) {
   const messages = loadVnMessagesForChapter(sessionId, chapterIndex);
   const target = [...messages].reverse().find(m => m.role === 'assistant');
@@ -21,7 +21,7 @@ export function VnRoundReview({ characterId, sessionId, chapterIndex, onClose, o
   const parsed = useMemo(() => version ? parseVnResponse(version.rawContent) : null, [version]);
   const latest = target && messages[messages.length - 1]?.id === target.id;
   return <div className="vn-history-overlay" onClick={() => { if (!busy) onClose(); }}><section className="vn-tool-panel vn-round-review" role="dialog" aria-modal="true" aria-label="本轮回顾" onClick={e => e.stopPropagation()}>
-    <header><h2>本轮回顾</h2><button type="button" disabled={busy} onClick={onClose} aria-label="关闭本轮回顾"><X size={18}/></button></header>
+    <header><h2>本轮回顾</h2>{onHistory&&<button type="button" disabled={busy} onClick={onHistory}>本章记录</button>}<button type="button" disabled={busy} onClick={onClose} aria-label="关闭本轮回顾"><X size={18}/></button></header>
     {!target ? <p>本章还没有生成内容。</p> : <>
       <nav aria-label="生成版本">{versions.map((v, i) => <button type="button" disabled={busy} key={v.id} aria-pressed={selected === v.id} onClick={() => setSelected(v.id)}>版本 {i + 1}{v.id === adopted ? ' · 已采用' : ''}</button>)}</nav>
       <div className="vn-round-bubbles">{parsed?.frames.filter(f => f.text).map((f, i) => <article className={f.speaker ? 'vn-round-bubble' : 'vn-round-narration'} key={i}>{f.speaker && <strong>{f.speaker}</strong>}<p>{f.text}</p></article>)}</div>
@@ -35,7 +35,7 @@ export function VnRoundReview({ characterId, sessionId, chapterIndex, onClose, o
           setBusy(true); setError('');
           try {
             const history = messages.slice(0, messages.findIndex(m => m.id === target.id));
-            const result = await generateVnCompletion(characterId, history, { chapterIndex, directorPrompt: director });
+            const result = await generateVnCompletion(characterId, history, { chapterIndex, directorPrompt: director, sessionId });
             const next: VnVariant = { id: crypto.randomUUID(), rawContent: result.rawText, roundSummary: result.summaryText, statusRaw: result.statusText, directorPrompt: director, createdAt: new Date().toISOString() };
             const all = [...versions, next]; await saveVnMessageRevision(target.id, { variants: all }); setVersions(all); setSelected(next.id);
           } catch (e) { setError(e instanceof Error ? e.message : '重新生成失败，原版本已保留'); }

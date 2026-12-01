@@ -277,6 +277,33 @@ export function cancelFollowUp(sessionId: string) {
     }
 }
 
+/** Group listening invitation generated from Music when no foreground chat owns the reply. */
+export async function requestBackgroundGroupListeningReply(sessionId: string): Promise<void> {
+    if (backgroundReplyFiringSet.has(sessionId) || backgroundGeneratingSessions.has(sessionId)) return;
+    const session = loadChatSessions().find(s => s.id === sessionId);
+    if (!session?.isGroup || session.isSpectator) return;
+    backgroundReplyFiringSet.add(sessionId); backgroundGeneratingSessions.add(sessionId);
+    window.dispatchEvent(new CustomEvent("followup-started", { detail: { sessionId } }));
+    try {
+        const { generateGroupChatCompletion } = await import("./group-chat-engine");
+        let count = 0;
+        const save = async (text: string, characterId: string, characterName: string, responseBatchId?: string) => {
+            if (isBackgroundGenerationCancelled(sessionId)) return;
+            const latest = loadChatSessions().find(s => s.id === sessionId);
+            if (!latest?.participantIds?.includes(characterId)) return;
+            const result = await parseAndSaveResponse(text, sessionId, count, undefined, [], { senderCharacterId: characterId, senderName: characterName, responseBatchId });
+            count = result.newCount;
+        };
+        const results = await generateGroupChatCompletion(session, loadChatMessages(sessionId), {
+            onTextPart: async (text, actor, meta) => { if (actor) await save(text, actor.characterId, actor.characterName, meta?.responseBatchId); },
+        });
+        for (const result of results) await save(result.responseText, result.characterId, result.characterName);
+    } finally {
+        backgroundReplyFiringSet.delete(sessionId); backgroundGeneratingSessions.delete(sessionId); cancelledBackgroundSessions.delete(sessionId);
+        window.dispatchEvent(new CustomEvent("followup-fired", { detail: { sessionId } }));
+    }
+}
+
 // ── Internals ──────────────────────────────────────────────
 
 function delay(ms: number): Promise<void> {
@@ -1120,7 +1147,7 @@ export async function parseAndSaveResponse(
 
     // 先摘掉一起听协议标记再解析正文：标记要转成房间状态与系统消息，
     // 绝不能作为可见文本留在气泡里（模型看不到它们，用户也不该看到）。
-    const { parts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(applyListeningRoomReply(rawText, sessionId), previousState);
+    const { parts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(applyListeningRoomReply(rawText, sessionId, options?.senderCharacterId), previousState);
 
     // 自定义状态栏渲染戳：追发/屏幕速聊/离线回传落库的消息此前从不盖
     // statusRegionMode，custom 模式下 [状态栏] 原文被当 markdown 渲染成一坨

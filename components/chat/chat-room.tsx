@@ -58,7 +58,7 @@ import { setDebugChatState } from "@/lib/debug-store";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { setChatActive } from "@/lib/music-action-queue";
 import { getMusicControlBridge } from "@/lib/music-control-bridge";
-import { inviteListeningRoom, leaveListeningRoom, applyListeningRoomReply } from "@/lib/listen-together";
+import { inviteGroupListeningRoom, inviteListeningRoom, leaveListeningRoom, applyListeningRoomReply, stripListeningRoomMarkers } from "@/lib/listen-together";
 import { captureMusicListeningContext } from "@/lib/music-listening-capture";
 import { ChatMusicPanel } from "@/components/music/chat-music-panel";
 import { findPlayableMatch, getNeteaseLyrics, getNeteaseSongDetail } from "@/lib/music-service";
@@ -2524,7 +2524,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             if (!(session.participantIds || []).includes(r.characterId)) continue;
             if (isGroupMuted(session, r.characterId)) continue;
             const responseBatchId = createResponseBatchId();
-            const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(r.responseText, getCurrentStateForCharacter(r.characterId));
+            const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(applyListeningRoomReply(r.responseText, session.id, r.characterId), getCurrentStateForCharacter(r.characterId));
             const parts = stripInvalidStickerParts(rawParts, r.characterId);
             let attachedState = false;
             let savedAnyPart = false;
@@ -2924,7 +2924,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
         const cleanedResponseText = applyListeningRoomReply(aiResponseText, session.id);
         const rawResponseText = options?.rawResponseText === undefined
             ? cleanedResponseText
-            : applyListeningRoomReply(options.rawResponseText, session.id);
+            : stripListeningRoomMarkers(options.rawResponseText);
         const previousState = session.isGroup
             ? getLatestStateValues(session.id)
             : getLatestCharacterStateValues(session.contactId);
@@ -3770,7 +3770,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         const responseRoundId = senderInfo.responseRoundId || createResponseRoundId();
                         const editableResponseText = senderInfo.editableResponseText || `[${senderInfo.characterName}]: ${cleanedEditableText}`;
                         const previousState = getLatestCharacterStateValues(senderInfo.characterId);
-                        const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(text, previousState);
+                        const { parts: rawParts, stateValues, freshStateValues, statusPanel, innerMonologue } = parseAIResponse(applyListeningRoomReply(text, session.id, senderInfo.characterId), previousState);
                         const parts = stripInvalidStickerParts(rawParts, senderInfo.characterId);
                         let attachedState = false;
                         let savedAnyPart = false;
@@ -6895,7 +6895,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
             {/* Rich Media Input Modals */}
             {richModal === "music" && (
                 <ChatMusicPanel
-                    name={character?.name || "对方"}
+                    name={session.isGroup ? session.groupName || "群成员" : character?.name || "对方"}
                     avatar={character?.avatar || undefined}
                     isGroup={session.isGroup}
                     busy={isGenerating}
@@ -6904,7 +6904,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         // 与角色主动邀请对称：这里由用户发起，随后请角色回应。
                         // 失败时要把刚建立的房间撤掉，否则会留下一个没人回应的悬空邀请。
                         try {
-                            const invitation = inviteListeningRoom(session.id, session.contactId);
+                            const invitation = session.isGroup ? inviteGroupListeningRoom(session.id) : inviteListeningRoom(session.id, session.contactId);
                             const snapshot = getMusicControlBridge()?.getState();
                             const track = snapshot?.identityId === invitation.identityId
                                 ? (snapshot.currentTrack ?? snapshot.selectedTrack)

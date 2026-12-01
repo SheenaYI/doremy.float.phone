@@ -239,3 +239,12 @@ https://github.com/doremy1203/doremy.float.phone/blob/main/android-shell/README.
     邀请卡片的交互由上游的滑动手势改为明确的接受/婉拒按钮（手势动画依赖上游
     与本仓库已分叉的音乐样式表，留待后续单独适配）。
 
+- **群聊一起听、共同歌单、累计时长排行榜与音乐页适配**
+  - 来源：[jianchu-in/momo.float.phone](https://github.com/jianchu-in/momo.float.phone)，参考版本 `9e030eb966c594497e55ee1828fea6cf6a18154c`（AGPL-3.0）。
+  - 参考模块：`lib/listen-together.ts`、`lib/listening-library.ts`、`lib/music-theme.ts`、`components/music/listening-library.tsx`、`listening-album-shelf.tsx`、`music-private.module.css`。
+  - 本地适配：保留既有聊天室样式、单用户身份与音乐播放链路；按实际音频进度计时，计时数据与共同歌单分开保存，并限制封面架及歌曲列表的同时渲染数量。
+
+- **世界（原漫卷）**
+  - 保留 `vnmode` / `vn` 标识、原漫卷资源和单人存档；新增世界地图、角色点触、多人见面与章节图库。
+  - 点触部位编辑、透明区域过滤与冷却交互参考用户提供的「贴贴.zip」，由本项目重新实现，不运行或嵌入附件页面。
+  - 位置与动态只在用户点击更新时推演；世界首页和资源图片按需加载。对白与原生状态抽屉支持明色、暗色切换。

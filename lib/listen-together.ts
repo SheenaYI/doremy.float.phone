@@ -1,5 +1,6 @@
 // lib/listen-together.ts
 // 「一起听」：用户与角色共享一次听歌状态，双向邀请。
+// 群聊、歌单与计时适配自 jianchu-in/momo.float.phone（AGPL-3.0）。
 // 移植自 Yyk-Y2k/ai-virtual-phone-Y2Kversion（AGPL-3.0）；多用户身份检查改为单用户替身。
 //
 // 交互模型：不新增任何 UI 协议，全部借道聊天正文里的标记——
@@ -9,15 +10,21 @@
 // 标记由 applyListeningRoomReply() 从正文里摘掉并转成状态与系统消息，
 // 因此模型永远看不到这些标记，用户也不会看到裸露的方括号。
 
+import { addListeningTime, flushListeningTime, finishListeningHistory } from "./listening-library";
+import { listeningDelta, type ListeningSample } from "./listening-clock";
+import { loadCharacters } from "./character-storage";
 import { assertIdentityActive, getCurrentIdentityId, canCurrentIdentityInteract, assertCharacterIdentityAccess } from "./local-identity";
 import { getMusicControlBridge } from "./music-control-bridge";
-import { pushChatMessage, loadChatSessions, updateMessageMediaData, loadChatMessages, CHAT_REQUEST_REPLY_EVENT } from "./chat-storage";
+import { pushChatMessage, getChatSessionSnapshot, updateMessageMediaData, loadChatMessages, CHAT_REQUEST_REPLY_EVENT } from "./chat-storage";
 
 export type ListeningRoom = {
     id: string; identityId: string | null; sessionId: string; characterId: string;
     status: "invited" | "joined" | "declined"; startedAt: number;
     initiator?: "user" | "character";
     invitationMessageId?: string;
+    isGroup?: boolean;
+    userJoined?: boolean;
+    members?: { characterId: string; status: "invited" | "joined" | "declined" }[];
     song?: { title?: string; artist?: string; coverUrl?: string };
 };
 
@@ -26,6 +33,92 @@ export type ListeningRoom = {
 let room: ListeningRoom | null = null;
 const listeners = new Set<() => void>();
 function emit() { listeners.forEach(listener => listener()); }
+
+// One timer only while a room is joined; no React updates on accounting ticks.
+let accountingTimer: ReturnType<typeof setInterval> | undefined;
+let previousSample: ListeningSample | null = null;
+const heardMembers = new Set<string>();
+function joinedIds(current: ListeningRoom): string[] {
+    if (current.status !== "joined" || current.userJoined === false) return [];
+    return current.isGroup ? (current.members || []).filter(m => m.status === "joined").map(m => m.characterId) : [current.characterId];
+}
+export function settleListeningTime() {
+    const current = getListeningRoom(), state = getMusicControlBridge()?.getState();
+    if (!current || !state?.currentTrack || state.identityId !== current.identityId || !joinedIds(current).length) { previousSample = null; return; }
+    const next: ListeningSample = { roomId: current.id, trackId: state.currentTrack.id, at: Date.now(), time: state.currentTime, playing: state.isPlaying, progressEpoch: state.progressEpoch, members: joinedIds(current) };
+    const delta = listeningDelta(previousSample, next);
+    if (delta && previousSample) {
+        const ids = next.members.filter(id => previousSample!.members.includes(id));
+        addListeningTime(ids, delta); ids.forEach(id => heardMembers.add(id));
+    }
+    previousSample = next;
+}
+function beginAccounting() {
+    previousSample = null; settleListeningTime();
+    if (!accountingTimer) {
+        accountingTimer = setInterval(() => { reconcileListeningMembers(); settleListeningTime(); }, 5000);
+        window.addEventListener("pagehide", flushOnHide);
+        document.addEventListener("visibilitychange", flushWhenHidden);
+        window.addEventListener("chat-sessions-updated", reconcileListeningMembers);
+    }
+}
+function flushOnHide() { settleListeningTime(); flushListeningTime(); }
+function flushWhenHidden() { if (document.hidden) flushOnHide(); }
+function stopAccounting() {
+    if (accountingTimer) clearInterval(accountingTimer); accountingTimer = undefined; previousSample = null;
+    if (typeof window !== "undefined") {
+        window.removeEventListener("pagehide", flushOnHide); document.removeEventListener("visibilitychange", flushWhenHidden);
+        window.removeEventListener("chat-sessions-updated", reconcileListeningMembers);
+    }
+    flushListeningTime();
+}
+function endRoom(current: ListeningRoom) { settleListeningTime(); stopAccounting(); finishListeningHistory(current.id, current.sessionId, [...heardMembers]); heardMembers.clear(); }
+export function reconcileListeningMembers() {
+    if (!room) return;
+    const session = getChatSessionSnapshot(room!.sessionId);
+    if (!session || (room.isGroup && (!session.isGroup || session.isSpectator))) { endRoom(room); room = null; emit(); return; }
+    if (!room.isGroup) return;
+    const ids = session.participantIds || [];
+    if (ids.length === room.members?.length && room.members.every(m => ids.includes(m.characterId))) return;
+    settleListeningTime();
+    room = { ...room, members: ids.map(characterId => room!.members?.find(m => m.characterId === characterId) || { characterId, status: "invited" }) };
+    room = { ...room, status: room.userJoined !== false && room.members!.some(m => m.status === "joined") ? "joined" : room.members!.some(m => m.status !== "declined") ? "invited" : "declined" };
+    if (room.status !== "joined") stopAccounting(); else beginAccounting(); emit();
+}
+export function inviteGroupListeningRoom(sessionId: string, initiatorId?: string): ListeningRoom {
+    assertIdentityActive();
+    const session = getChatSessionSnapshot(sessionId), ids = session?.participantIds || [];
+    if (!session?.isGroup || session.isSpectator || !ids.length || (initiatorId && !ids.includes(initiatorId))) throw new Error("当前群聊不能发起一起听");
+    const current = getListeningRoom();
+    if (current && current.status !== "declined") { if (current.sessionId === sessionId) return current; throw new Error("请先结束当前的一起听"); }
+    if (current) endRoom(current);
+    room = { id: createInvitationId(), identityId: getCurrentIdentityId(), sessionId, characterId: initiatorId || ids[0], isGroup: true, userJoined: !initiatorId, initiator: initiatorId ? "character" : "user", status: "invited", startedAt: Date.now(), members: ids.map(characterId => ({ characterId, status: characterId === initiatorId ? "joined" : "invited" })) };
+    emit(); return room;
+}
+export function respondGroupListeningMember(id: string, sessionId: string, actorId: string, action: "接受" | "拒绝" | "退出") {
+    reconcileListeningMembers();
+    const current = getListeningRoom();
+    if (!current?.isGroup || current.id !== id || current.sessionId !== sessionId) return;
+    const member = current.members?.find(m => m.characterId === actorId);
+    if (!member || (action === "退出" && member.status !== "joined") || (action !== "退出" && member.status !== "invited")) return;
+    settleListeningTime();
+    const members = current.members!.map(m => m === member ? { ...m, status: action === "接受" ? "joined" as const : "declined" as const } : m);
+    room = { ...current, members, status: current.userJoined !== false && members.some(m => m.status === "joined") ? "joined" : members.some(m => m.status !== "declined") ? "invited" : "declined" };
+    if (room.status === "joined") beginAccounting(); else stopAccounting();
+    pushChatMessage({ sessionId, role: "system", content: (loadCharacters().find(c => c.id === actorId)?.name || "群成员") + (action === "接受" ? "加入了一起听。" : action === "退出" ? "退出了一起听。" : "暂未加入一起听。") });
+    emit(); window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
+}
+export function groupListeningRoomPrompt(sessionId: string): string {
+    const session = getChatSessionSnapshot(sessionId);
+    if (!session?.isGroup || session.isSpectator) return "";
+    reconcileListeningMembers();
+    const current = getListeningRoom();
+    if (!current?.isGroup || current.sessionId !== sessionId) return "可按人设发起群聊一起听邀请，在发言末尾附[一起听邀请:歌名|歌手]。用户与每位成员分别决定是否加入，不替其他人接受；这是可选行为，不要反复邀请。";
+    const characters = loadCharacters(), name = (id: string) => characters.find(c => c.id === id)?.name || id;
+    const state = getMusicControlBridge()?.getState();
+    const track = state?.identityId === current.identityId ? state.currentTrack : null;
+    return `一起听房间 ${current.id}。用户${current.userJoined === false ? "尚未加入，不能代替用户接受" : "已加入"}。成员：${current.members?.map(m => `${name(m.characterId)}：${m.status === "joined" ? "已加入" : m.status === "declined" ? "未加入" : "待回应"}`).join("；")}。${track ? `当前${state?.isPlaying ? "播放" : "暂停"}：${track.title} · ${track.artist}。` : "尚未播放歌曲。"}每个角色只能决定自己的参与，待回应者按人设选择，在自己的发言末尾附[一起听:${current.id}:接受]或[一起听:${current.id}:拒绝]；已加入者想退出时附[一起听:${current.id}:退出]。换歌或暂停不结束一起听。音乐是背景，不必每轮评论；具体歌词仅以用户明确分享的文字或歌词卡为准。`;
+}
 
 function createInvitationId(): string {
     if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
@@ -51,6 +144,7 @@ export function inviteListeningRoom(sessionId: string, characterId: string): Lis
     assertIdentityActive(); assertCharacterIdentityAccess(characterId);
     const current = getListeningRoom();
     if (current && current.status !== "declined" && current.sessionId !== sessionId) throw new Error("请先结束当前的一起听");
+    if (current) endRoom(current);
     room = { id: createInvitationId(), identityId: getCurrentIdentityId(), sessionId, characterId, status: "invited", startedAt: Date.now() };
     emit(); return room;
 }
@@ -58,7 +152,7 @@ export function inviteListeningRoom(sessionId: string, characterId: string): Lis
 export function leaveListeningRoom(sessionId: string) {
     assertIdentityActive();
     if (getListeningRoom()?.sessionId !== sessionId) return;
-    room = null; emit();
+    endRoom(room!); room = null; emit();
 }
 
 /**
@@ -78,7 +172,7 @@ export function exitListeningRoom(sessionId: string): boolean {
 
     // 尚未被回应的用户邀请：只是撤回，不构成"结束了一起听"。
     const isPendingOwnInvite = current.status === "invited" && current.initiator !== "character";
-    room = null;
+    endRoom(current); room = null;
     pushChatMessage({
         sessionId,
         role: "system",
@@ -99,7 +193,7 @@ export function exitListeningRoom(sessionId: string): boolean {
  */
 export function listeningRoomPrompt(characterId: string, sessionId?: string): string {
     const current = getListeningRoom();
-    if (!current || current.characterId !== characterId || current.sessionId !== sessionId || current.status === "declined") return "";
+    if (!current || current.isGroup || current.characterId !== characterId || current.sessionId !== sessionId || current.status === "declined") return "";
     if (current.status === "invited" && current.initiator === "character") return "你已向用户发出一起听邀请，正在等待用户接受或拒绝。不要代替用户接受，不重复邀请；正常继续对话。";
     if (current.status === "invited") return `用户邀请你一起听歌。按人设、关系与当前意愿接受或拒绝；自然回复后附[一起听:${current.id}:接受]或[一起听:${current.id}:拒绝]。`;
     const snapshot = getMusicControlBridge()?.getState();
@@ -113,13 +207,14 @@ export function listeningRoomPrompt(characterId: string, sessionId?: string): st
  * 这是协议的唯一出口：模型输出的方括号标记在进消息列表之前就被这里吃掉，
  * 所以聊天记录里不会出现裸标记。
  */
-export function applyListeningRoomReply(text: string, sessionId: string): string {
+export function applyListeningRoomReply(text: string, sessionId: string, actorId?: string): string {
     const cleaned = text.replace(/\[一起听邀请(?::([^\]\n]*))?\]/g, (_, song: string | undefined) => {
-        const session = loadChatSessions().find(item => item.id === sessionId);
-        // 群聊不支持：一起听是"一个角色与用户"的关系，群聊里无法确定对象。
-        if (!session || session.isGroup || !canCurrentIdentityInteract(session.contactId)) return "";
+        const session = getChatSessionSnapshot(sessionId);
+        if (!session || session.isSpectator || !canCurrentIdentityInteract(session.contactId)) return "";
+        if (session.isGroup && (!actorId || !session.participantIds?.includes(actorId))) return "";
         const current = getListeningRoom();
         if (current && current.status !== "declined") {
+            if (current.isGroup && current.sessionId === sessionId) return "";
             if (current.sessionId !== sessionId) {
                 pushChatMessage({ sessionId, role: "system", content: "一起听邀请未创建：请先结束另一个聊天的一起听。" });
                 window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
@@ -129,7 +224,7 @@ export function applyListeningRoomReply(text: string, sessionId: string): string
             if (current.status === "invited" && current.initiator === "character") return "";
             // 同一个聊天里，角色可以新的邀请替换先前那条，但绝不代替用户同意。
         }
-        const invitation = inviteListeningRoom(sessionId, session.contactId);
+        const invitation = session.isGroup ? inviteGroupListeningRoom(sessionId, actorId) : inviteListeningRoom(sessionId, session.contactId);
         const snapshot = getMusicControlBridge()?.getState();
         const track = snapshot?.identityId === invitation.identityId ? (snapshot.currentTrack ?? snapshot.selectedTrack) : null;
         const [title, artist] = (song || "").split("|").map(value => value.trim());
@@ -140,7 +235,7 @@ export function applyListeningRoomReply(text: string, sessionId: string): string
             coverUrl: matches ? track?.coverUrl : undefined,
         };
         const message = pushChatMessage({
-            sessionId, role: "assistant",
+            sessionId, role: "assistant", ...(session.isGroup ? { senderCharacterId: actorId, senderName: loadCharacters().find(c => c.id === actorId)?.name } : {}),
             content: "邀请你一起听歌。" + (metadata.title ? ` 歌曲：${metadata.title}${metadata.artist ? " · " + metadata.artist : ""}` : ""),
             mediaType: "listening_invite",
             mediaData: { listeningInvite: { roomId: invitation.id, initiator: "character", ...metadata } },
@@ -170,10 +265,13 @@ export function applyListeningRoomReply(text: string, sessionId: string): string
         const current = getListeningRoom();
         if (!current || current.id !== id || current.sessionId !== sessionId) return "";
         assertIdentityActive();
+        if (current.isGroup) { if (actorId) respondGroupListeningMember(id, sessionId, actorId, action as "接受" | "拒绝" | "退出"); return ""; }
+        if (actorId && actorId !== current.characterId) return "";
         let notice = "";
-        if (action === "退出") { room = null; notice = "对方结束了一起听。"; }
+        if (action === "退出") { endRoom(current); room = null; notice = "对方结束了一起听。"; }
         else if (current.status === "invited" && current.initiator !== "character") {
             room = { ...current, status: action === "接受" ? "joined" : "declined", startedAt: Date.now() };
+            if (action === "接受") beginAccounting();
             notice = action === "接受" ? "对方加入了一起听。" : "对方拒绝了一起听邀请。";
         }
         if (notice) {
@@ -211,7 +309,11 @@ export async function respondToListeningInvitation(id: string, sessionId: string
         }
         // 等歌的过程中房间可能已被换掉，落状态前再确认一次。
         if (getListeningRoom()?.id !== id || current.identityId !== getCurrentIdentityId()) return;
-        room = { ...current, status: accept ? "joined" : "declined", startedAt: Date.now() };
+        room = current.isGroup
+            ? { ...current, userJoined: accept, status: accept && current.members?.some(m => m.status === "joined") ? "joined" : "invited" }
+            : { ...current, status: accept ? "joined" : "declined", startedAt: Date.now() };
+        if (accept && room.status === "joined") beginAccounting();
+        if (!accept && current.isGroup) { endRoom(current); room = null; }
         const message = loadChatMessages(sessionId).find(item => item.id === current.invitationMessageId);
         if (message?.mediaData?.listeningInvite) {
             updateMessageMediaData(message.id, { ...message.mediaData, listeningInvite: { ...message.mediaData.listeningInvite, response: accept ? "accepted" : "declined" } });
@@ -220,7 +322,7 @@ export async function respondToListeningInvitation(id: string, sessionId: string
         emit();
         window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
         // 让角色对这次接受/拒绝作出自然回应
-        window.dispatchEvent(new CustomEvent(CHAT_REQUEST_REPLY_EVENT, { detail: { sessionId } }));
+        requestListeningReply(sessionId);
     } finally {
         resolving.delete(id);
     }
@@ -257,4 +359,29 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
         return { roomId: invitation.id, messageId: message.id };
     };
+}
+
+/** Shared music-page entry; never calls the model on accounting ticks. */
+export function sendListeningInvitation(sessionId: string, song?: ListeningRoom["song"]): ListeningRoom {
+    const session = getChatSessionSnapshot(sessionId);
+    if (!session || session.isSpectator) throw new Error("当前聊天不能发起一起听");
+    const current = getListeningRoom();
+    if (current && current.status !== "declined") { if (current.sessionId === sessionId) return current; throw new Error("请先结束当前的一起听"); }
+    const invitation = session.isGroup ? inviteGroupListeningRoom(sessionId) : inviteListeningRoom(sessionId, session.contactId);
+    const message = pushChatMessage({ sessionId, role: "user", content: "邀请你一起听歌。", mediaType: "listening_invite", mediaData: { listeningInvite: { roomId: invitation.id, initiator: "user", ...song } } });
+    room = { ...invitation, invitationMessageId: message.id, song }; emit();
+    window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
+    requestListeningReply(sessionId); return room;
+}
+function requestListeningReply(sessionId: string) {
+    const detail = { sessionId, handled: false, busy: false };
+    window.dispatchEvent(new CustomEvent(CHAT_REQUEST_REPLY_EVENT, { detail }));
+    if (!detail.handled) void import("./listening-reply").then(m => m.replyToListeningInvitation(sessionId)).catch(error => {
+        pushChatMessage({ sessionId, role: "system", content: `一起听回复失败：${error instanceof Error ? error.message : "请重试"}` });
+        window.dispatchEvent(new CustomEvent("chat-messages-updated", { detail: { sessionId } }));
+    });
+}
+
+export function stripListeningRoomMarkers(text: string): string {
+    return text.replace(/\[一起听邀请(?::[^\]\n]*)?\]/g, "").replace(/\[一起听:[\w-]+:(?:接受|拒绝|退出)\]/g, "").trim();
 }
