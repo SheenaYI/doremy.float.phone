@@ -2,6 +2,7 @@
 // Type definitions for the Moments (朋友圈) feature.
 
 export type MomentPost = {
+    reversePhoneOperationId?: string; // 反查岗代发去重标识
     id: string;                     // "moment_timestamp_random"
     authorType: "user" | "character";
     authorId: string;               // characterId or "user"

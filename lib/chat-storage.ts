@@ -311,6 +311,8 @@ export type ChatMessage = {
         appTags?: string[];
         appHistoryText?: string;
         appHistoryRole?: ChatMessageRole;
+        reversePhoneOperationId?: string;
+        reversePhoneActorId?: string;
         avatarRecommendationForCharacterId?: string;
         avatarRecommendationStatus?: "pending" | "accepted" | "declined";
         /** 内部系统事件只在聊天流里显示一条小横条，不展示完整系统指令卡片。 */

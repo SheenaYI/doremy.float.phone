@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
 import { CheckCircle2, Circle, FileJson, Layers, LoaderCircle, MoreHorizontal, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 
+import { runCustomAppAppLockStart, runCustomAppAppLockStatus, runCustomAppAppLockStop, runCustomAppDeviceAdminRequest, runCustomAppDeviceAdminStatus, runCustomAppDeviceAlarmSet, runCustomAppDeviceAppsList, runCustomAppDeviceBrightness, runCustomAppDeviceCheckinRequest, runCustomAppDeviceDnd, runCustomAppDeviceFocusPassCheckInCancel, runCustomAppDeviceFocusPassCheckInSchedule, runCustomAppDeviceForegroundApp, runCustomAppDeviceForegroundTrace, runCustomAppDeviceLockPendingApply, runCustomAppDeviceLockSchedule, runCustomAppDeviceLockScheduleCancel, runCustomAppDeviceLockStart, runCustomAppDeviceLockStatus, runCustomAppDeviceLockStop, runCustomAppDeviceLockTaLine, runCustomAppDeviceLockUpdate, runCustomAppDeviceOverlayRequest, runCustomAppDeviceOverlayStatus, runCustomAppDeviceScreenshot, runCustomAppFocusOverlayEvents, runCustomAppFocusOverlayStop, runCustomAppFocusOverlayUpdate, runCustomAppFocusWidgetPin, runCustomAppFocusWidgetUpdate, runCustomAppScheduledFocusConsume, runCustomAppShellNotify } from "@/lib/focus-device-host";
 import type { InstalledCustomApp } from "@/lib/custom-app-types";
 import {
   readCustomAppCollection,
@@ -490,6 +491,44 @@ html, body { min-height: 100%; }
     bridge: {
       send: function(payload){ return request('bridge.send', payload || {}); },
       readState: function(payload){ return request('bridge.readState', payload || {}); }
+    },
+    device: {
+      /* 借系统时钟设闹钟（APK：打开时钟 App 让用户确认一次；网页：返回 ok:false 降级）。 */
+      alarmSet: function(payload){ return request('device.alarm.set', payload || {}); },
+      /* L1 提醒锁：勿扰开关 / 亮度（APK；网页降级）。 */
+      dndSet: function(payload){ return request('device.dnd.set', payload || {}); },
+      brightnessSet: function(payload){ return request('device.brightness.set', payload || {}); },
+      /* 直接落一条系统通知（区别于 notifications.create 的应用内通知）。 */
+      notify: function(payload){ return request('shell.notify', payload || {}); },
+      /* L2 看守锁：应用清单 + 壳侧封锁启停/状态。 */
+      appsList: function(){ return request('device.apps.list', {}); },
+      foregroundApp: function(){ return request('device.foreground.get', {}); },
+      foregroundTrace: function(startMs){ return request('device.foreground.trace', { startMs: Number(startMs) || 0 }); },
+      lockStart: function(payload){ return request('device.lock.start', payload || {}); },
+      lockUpdate: function(payload){ return request('device.lock.update', payload || {}); },
+      lockStop: function(){ return request('device.lock.stop', {}); },
+      lockStatus: function(){ return request('device.lock.status', {}); },
+      lockSchedule: function(payload){ return request('device.lock.schedule', payload || {}); },
+      lockScheduleCancel: function(id){ return request('device.lock.scheduleCancel', { id: id || '' }); },
+      scheduledFocusConsume: function(){ return request('device.scheduledFocus.consume', {}); },
+      appLockStart: function(payload){ return request('device.appLock.start', payload || {}); },
+      appLockStop: function(){ return request('device.appLock.stop', {}); },
+      appLockStatus: function(){ return request('device.appLock.status', {}); },
+      focusWidgetUpdate: function(json){ return request('device.focusWidget.update', { json: json || '{}' }); },
+      focusOverlayUpdate: function(payload){ return request('device.focusOverlay.update', payload || {}); },
+      focusOverlayStop: function(){ return request('device.focusOverlay.stop', {}); },
+      focusOverlayEvents: function(){ return request('device.focusOverlay.events', {}); },
+      focusWidgetPin: function(){ return request('device.focusWidget.pin', {}); },
+      focusLockTaLine: function(taLine, charName){ return request('device.lock.taLine', { taLine: taLine || '', charName: charName || '' }); },
+      adminStatus: function(){ return request('device.admin.status', {}); },
+      adminRequest: function(){ return request('device.admin.request', {}); },
+      checkinRequest: function(characterId, name, avatar){ return request('device.checkin.request', { characterId: characterId || '', name: name || '', avatar: avatar || '' }); },
+      overlayStatus: function(){ return request('device.overlay.status', {}); },
+      pendingApply: function(){ return request('device.lock.pendingApply', {}); },
+      overlayRequest: function(){ return request('device.overlay.request', {}); },
+      schedulePassCheckIn: function(payload){ return request('device.checkin.schedule', payload || {}); },
+      cancelPassCheckIn: function(passId){ return request('device.checkin.cancel', { passId: passId || '' }); },
+      screenshot: function(payload){ return request('device.screenshot', payload || {}); }
     },
     room: {
       create: function(payload){ return request('room.create', payload || {}); },
@@ -1789,6 +1828,134 @@ export function CustomAppRunner({
     if (action === "notifications.create") {
       requirePermission("notifications.write");
       return createCustomAppNotification(app, record, onNotice);
+    }
+    if (action === "device.alarm.set") {
+      requirePermission("device.alarm.set");
+      return runCustomAppDeviceAlarmSet(app, record);
+    }
+    if (action === "device.dnd.set") {
+      requireAnyPermission(["device.assist", "device.dnd.set"]);
+      return runCustomAppDeviceDnd(app, record);
+    }
+    if (action === "device.brightness.set") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceBrightness(app, record);
+    }
+    if (action === "shell.notify") {
+      requireAnyPermission(["notifications.write"]);
+      return runCustomAppShellNotify(record);
+    }
+    if (action === "device.apps.list") {
+      requireAnyPermission(["device.assist", "device.apps.list"]);
+      return runCustomAppDeviceAppsList(app, record);
+    }
+    if (action === "device.foreground.get") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceForegroundApp(app, record);
+    }
+    if (action === "device.foreground.trace") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceForegroundTrace(app, record);
+    }
+    if (action === "device.lock.schedule") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockSchedule(app, record);
+    }
+    if (action === "device.lock.scheduleCancel") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockScheduleCancel(app, record);
+    }
+    if (action === "device.scheduledFocus.consume") {
+      requirePermission("device.assist");
+      return runCustomAppScheduledFocusConsume(app, record);
+    }
+    if (action === "device.appLock.start") {
+      requirePermission("device.assist");
+      return runCustomAppAppLockStart(app, record);
+    }
+    if (action === "device.appLock.stop") {
+      requirePermission("device.assist");
+      return runCustomAppAppLockStop(app, record);
+    }
+    if (action === "device.appLock.status") {
+      requirePermission("device.assist");
+      return runCustomAppAppLockStatus(app, record);
+    }
+    if (action === "device.focusOverlay.update") {
+      requirePermission("device.assist");
+      return runCustomAppFocusOverlayUpdate(app, record);
+    }
+    if (action === "device.focusOverlay.stop") {
+      requirePermission("device.assist");
+      return runCustomAppFocusOverlayStop(app, record);
+    }
+    if (action === "device.focusOverlay.events") {
+      requirePermission("device.assist");
+      return runCustomAppFocusOverlayEvents(app, record);
+    }
+    if (action === "device.lock.start") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockStart(app, record);
+    }
+    if (action === "device.lock.update") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockUpdate(app, record);
+    }
+    if (action === "device.screenshot") {
+      requirePermission("device.screenshot");
+      return runCustomAppDeviceScreenshot();
+    }
+    if (action === "device.lock.stop") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockStop(app, record);
+    }
+    if (action === "device.lock.status") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockStatus(app, record);
+    }
+    if (action === "device.focusWidget.update") {
+      requirePermission("device.assist");
+      return runCustomAppFocusWidgetUpdate(app, record);
+    }
+    if (action === "device.focusWidget.pin") {
+      requirePermission("device.assist");
+      return runCustomAppFocusWidgetPin(app, record);
+    }
+    if (action === "device.lock.taLine") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockTaLine(app, record);
+    }
+    if (action === "device.admin.status") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceAdminStatus(app, record);
+    }
+    if (action === "device.admin.request") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceAdminRequest(app, record);
+    }
+    if (action === "device.checkin.request") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceCheckinRequest(app, record);
+    }
+    if (action === "device.checkin.schedule") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceFocusPassCheckInSchedule(app, record);
+    }
+    if (action === "device.checkin.cancel") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceFocusPassCheckInCancel(app, record);
+    }
+    if (action === "device.lock.pendingApply") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceLockPendingApply(app, record);
+    }
+    if (action === "device.overlay.status") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceOverlayStatus(app, record);
+    }
+    if (action === "device.overlay.request") {
+      requirePermission("device.assist");
+      return runCustomAppDeviceOverlayRequest(app, record);
     }
     if (action === "notifications.list") {
       requirePermission("notifications.read");

@@ -8,6 +8,7 @@ import { ConfirmDialog } from "./ui/modal";
 import { useAccount } from "@/lib/account-context";
 import { isSelfHostedModeEnabled } from "@/lib/self-hosting";
 import { changeAccountPassword } from "@/lib/account-client";
+import { StartupSettings } from "./settings/startup-settings";
 import { ApiSettings } from "./settings/api-settings";
 import { VoiceSettings } from "./settings/voice-settings";
 import { ImageGenerationSettings } from "./settings/image-generation-settings";
@@ -54,6 +55,7 @@ type SettingsPageProps = {
 };
 
 type SubPage =
+    | "startup"
     | "diagnostics"
     | "main"
     | "api"
@@ -80,6 +82,7 @@ type SubPage =
     | "about";
 
 const SETTINGS_MENU = [
+    { id: "startup", icon: KeyRound, label: "开屏与锁屏", desc: "切换启动画面、设置密码", iconColor: BINDING_ACCENTS.identity, glass: "" },
     { id: "diagnostics", icon: Activity, label: "故障诊断与设备兼容性", desc: "性能、屏幕与原生接口", iconColor: BINDING_ACCENTS.memory, glass: "" },
     { id: "api", icon: HardDrive, label: "API 设置", desc: "大模型接口", iconColor: BINDING_ACCENTS.api , glass: "api" },
     { id: "voice", icon: Mic, label: "语音 API", desc: "语音合成", iconColor: BINDING_ACCENTS.voice , glass: "voice" },
@@ -327,6 +330,8 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
 
     const renderSubPage = () => {
         switch (currentPage) {
+            case "startup":
+                return <StartupSettings onNotice={onNotice} />;
             case "api":
                 return <ApiSettings />;
             case "voice":
@@ -626,9 +631,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             </div>
                         </div>
                         <CardGrid
-                            label="数据与关于"
+                            label="启动、数据与关于"
                             labelClassName="settings-menu-section-title"
-                            items={cardsFor(["data", "about"])}
+                            items={cardsFor(["startup", "data", "about"])}
                         />
                         {floatingDockSheetOpen && (
                             <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setFloatingDockSheetOpen(false)}>

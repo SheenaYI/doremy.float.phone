@@ -39,6 +39,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
     variant: "action",
     critical: true,
     sources: [
+      { type: "kv", label: "反查岗操作记录", prefixes: ["ai_phone_reverse_record_v1:"] },
       { type: "indexeddb", dbName: "AiPhoneChatDB", label: "聊天记录" },
       { type: "indexeddb", dbName: "AiPhoneMediaCacheDB", label: "聊天与工具媒体缓存" },
       { type: "indexeddb", dbName: "AiPhoneQaDB", label: "答疑助手会话" },
@@ -87,6 +88,11 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
         label: "设置与规则键值",
         keys: [
           "ai_phone_api_configs_v1",
+          "ai_phone_startup_settings_v1",
+          "ai_phone_focus_device_lock_v1",
+          "ai_phone_focus_lock_schedules_v1",
+          "ai_phone_focus_dnd_owned_v1",
+          "ai_phone_reverse_permissions_v1",
           "ai_phone_usage_ledger_v1",
           "ai_phone_voice_configs_v1",
           "ai_phone_image_generation_settings_v1",

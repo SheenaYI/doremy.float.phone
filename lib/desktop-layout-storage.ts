@@ -98,7 +98,7 @@ function flowIconsToPositions(icons: DesktopIconId[], occupied?: boolean[][]): I
 
 export function createDefaultDesktopIconLayout(_widgets: WidgetInstance[] = []): DesktopIconLayout {
   return {
-    page4: PAGE_4_DEFAULT.map((id, i) => ({ id, row: 4, col: i + 1 })),
+    page4: PAGE_4_DEFAULT.map((id, i) => ({ id, row: 4 + Math.floor(i / GRID_COLS), col: (i % GRID_COLS) + 1 })),
     page1: PAGE_1_DEFAULT.map((id, i) => ({
       id,
       row: 5 + Math.floor(i / GRID_COLS),

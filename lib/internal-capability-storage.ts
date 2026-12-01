@@ -8,6 +8,7 @@ registerKvMigration(INTERNAL_CAPABILITIES_KEY);
 
 export const MEMORY_WRITE_CAPABILITY_ID = "memory_write";
 export const CHARACTER_ECONOMY_CAPABILITY_ID = "character_economy";
+export const REVERSE_PHONE_CAPABILITY_ID = "reverse_phone";
 export const MEMO_CAPABILITY_ID = "memo_archive";
 export const NOTE_WALL_CAPABILITY_ID = "note_wall_service";
 export const MUSIC_CONTROL_CAPABILITY_ID = "music_control";
@@ -34,6 +35,7 @@ export const CHECK_IN_REQUEST_CAPABILITY_ID = "check_in_request";
  * **新增内置工具时，记得把名字加到这里。**
  */
 export const RESERVED_INTERNAL_TOOL_NAMES: string[] = [
+    "反查岗",
     "在桌面留句话",
     "请求看屏幕",
     "查看手机状态",
@@ -548,6 +550,7 @@ const CALENDAR_DELETE_PARAMETER_SCHEMA = JSON.stringify({
     },
 });
 
+const REVERSE_PHONE_SUBTOOLS: InternalToolDefinition[] = [{ name: "反查岗", description: "在用户已为你开启的权限内查看并操作用户的虚拟手机；只能读取获准的聊天、动态、小红书、购物车。代发与购物分别受权限约束；没有授权就返回未开放。", parameterSchema: JSON.stringify({ type: "object", properties: {} }) }];
 const MEMO_SUBTOOLS: InternalToolDefinition[] = [
     { name: "翻看备忘录", description: "搜索和浏览你自己的备忘录，以及用户明确分享给你的备忘录。遇到值得未来回顾的信息时，即使用户没有要求，也应主动先搜索。", parameterSchema: JSON.stringify({type:"object",properties:{query:{type:"string"},limit:{type:"number"}}}) },
     { name: "阅读备忘录", description: "当你需要确认某条记录的完整内容、准备追加更新或回应相关话题时，主动阅读指定备忘录；用户的备忘录只有明确分享给你时才能读，且只读。", parameterSchema: JSON.stringify({type:"object",properties:{noteId:{type:"string"}},required:["noteId"]}) },
@@ -1495,6 +1498,15 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         updatedAt: 0,
     },
     {
+        id: REVERSE_PHONE_CAPABILITY_ID,
+        name: "反查岗",
+        description: "在用户预先开放的范围内查看与操作虚拟手机，支持代发消息、动态、小红书与角色出资购物。具体权限在反查岗应用中按角色设置。",
+        enabled: true,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
+    {
         id: MEMO_CAPABILITY_ID,
         name: "备忘录",
         description: "主动维护你自己的私人档案：遇到重要约定、承诺、稳定偏好、共同经历或待跟进事项时，自己判断并调用备忘录工具记录，不必等用户提醒；只能读取用户明确分享给你的笔记。",
@@ -1619,6 +1631,7 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
     if (appId !== "chat" && appId !== "group_chat") return [];
     return loadInternalCapabilities().filter(item => {
         if (!item.enabled || item.mode === "off") return false;
+        if (item.id === REVERSE_PHONE_CAPABILITY_ID && appId === "group_chat") return false;
         if (item.id === MEMO_CAPABILITY_ID && appId === "group_chat") return false;
         // 角色电脑是可插拔模块：没连接就不注入，模型完全看不见
         if (item.id === AGENT_COMPUTER_CAPABILITY_ID && !isAgentComputerConfigured()) return false;
@@ -1646,6 +1659,9 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
                 "- 系统会按你的人设自动发放初始存款和每周/每月固定收入；这些已经自动入账，不要再重复记一遍。额外收入（项目款、兼职、红包、退款）仍要用「记录角色收入」记账。",
             ].join("\n"),
         };
+    }
+    if (capability.id === REVERSE_PHONE_CAPABILITY_ID) {
+        return { name: capability.name, description: capability.description, parameterSchema: "{}", usageGuide: "调用反查岗动作即可查看与操作用户预先授权的虚拟手机内容；不能绕过应用权限，不能操作现实手机。结果返回实际完成的操作与查看反应；失败时不要声称已发送或已购买。" };
     }
     if (capability.id === MEMO_CAPABILITY_ID) {
         return {
@@ -2125,6 +2141,7 @@ export function getInternalCapabilitySubToolDefinition(
     if (capability.id === CHARACTER_ECONOMY_CAPABILITY_ID) {
         return CHARACTER_ECONOMY_SUBTOOLS.find(tool => tool.name === name) ?? null;
     }
+    if (capability.id === REVERSE_PHONE_CAPABILITY_ID) return REVERSE_PHONE_SUBTOOLS.find(tool => tool.name === name) ?? null;
     if (capability.id === MEMO_CAPABILITY_ID) {
         return MEMO_SUBTOOLS.find(tool => tool.name === name) ?? null;
     }
@@ -2158,6 +2175,7 @@ export function getInternalCapabilitySubToolDefinitions(
     if (capability.id === CHARACTER_ECONOMY_CAPABILITY_ID) {
         return CHARACTER_ECONOMY_SUBTOOLS;
     }
+    if (capability.id === REVERSE_PHONE_CAPABILITY_ID) return REVERSE_PHONE_SUBTOOLS;
     if (capability.id === MEMO_CAPABILITY_ID) {
         return MEMO_SUBTOOLS;
     }

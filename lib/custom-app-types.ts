@@ -58,6 +58,11 @@ export type CustomAppPermission =
   | "wallet.pay"
   | "bridge.send"
   | "bridge.read"
+  | "device.alarm.set"
+  | "device.assist"
+  | "device.dnd.set"
+  | "device.screenshot"
+  | "device.apps.list"
   | "online.play";
 
 export type CustomAppSdkVersion = "1.0" | string;

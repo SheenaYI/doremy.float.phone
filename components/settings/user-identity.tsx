@@ -11,6 +11,8 @@ export type UserIdentity = {
     id: string;
     name: string;
     avatarUrl?: string;
+    /** 用户外貌参考图，仅保存素材，不自动发送给模型。 */
+    referenceImageUrl?: string;
     bio: string;
     gender: string;
     age: string;
@@ -220,6 +222,21 @@ export function UserIdentitySettings() {
                                 if (!identity) return null;
                                 return (
                                     <>
+                                        <div className="flex flex-col gap-2">
+                                            <span className="menu-label font-semibold">用户参考图</span>
+                                            <span className="menu-desc">保存你的外貌参考素材，与聊天头像分开；不会自动发送给角色或生图接口。</span>
+                                            {identity.referenceImageUrl && <img src={identity.referenceImageUrl} alt="用户外貌参考图" style={{ width: "100%", maxHeight: 220, objectFit: "contain", borderRadius: 12 }} />}
+                                            <label className="ui-btn ui-btn-outline" style={{ alignSelf: "flex-start", cursor: "pointer" }}>
+                                                <Camera size={16} />{identity.referenceImageUrl ? "更换参考图" : "上传参考图"}
+                                                <input type="file" accept="image/*" className="sr-only" onChange={async e => {
+                                                    const file = e.target.files?.[0]; e.target.value = ""; if (!file) return;
+                                                    if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) { window.alert("请选择不超过 20 MB 的图片。"); return; }
+                                                    try { const image = await fileToDataUrl(file, 1536, .9); updateIdentity(identity.id, { referenceImageUrl: image }); }
+                                                    catch { window.alert("参考图读取失败，请换一张图片重试。"); }
+                                                }} />
+                                            </label>
+                                            {identity.referenceImageUrl && <button type="button" className="ui-link-btn" style={{ alignSelf: "flex-start" }} onClick={() => updateIdentity(identity.id, { referenceImageUrl: undefined })}>移除参考图</button>}
+                                        </div>
                                         {/* Avatar upload + URL */}
                                         <div className="flex flex-col items-center gap-2">
                                             <div

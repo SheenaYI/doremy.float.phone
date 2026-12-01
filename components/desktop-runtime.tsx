@@ -1,5 +1,6 @@
 "use client";
 
+import { FocusCompanionBootstrap } from "./focus-companion-bootstrap";
 import { DesktopShell } from "./desktop-shell";
 import { OfflinePushRevampAnnouncement } from "./offline-push-revamp-announcement";
 import { CloudBackupScheduler } from "./cloud-backup-scheduler";
@@ -17,6 +18,7 @@ export function DesktopRuntime(props: {
 }) {
   return <MusicProvider>
     <DesktopShell {...props} />
+    <FocusCompanionBootstrap />
     <OfflinePushRevampAnnouncement />
     <CloudBackupScheduler />
     <RealityBridgeScheduler />

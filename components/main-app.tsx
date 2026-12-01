@@ -2,12 +2,15 @@
 
 import { applyDeviceCompatibilitySettings } from "@/lib/device-compatibility";
 import { installPerformanceDiagnostics } from "@/lib/performance-diagnostics";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { loadAppModule } from "@/lib/app-module-loader";
 import { AppLaunchBoundary } from "./app-launch-boundary";
 import { ArrowRight } from "lucide-react";
 
 import { AccountGate } from "@/components/auth/account-gate";
+import { PhoneAccessGate } from "./phone-access-gate";
+import { MapleSplash } from "./maple-splash";
+import { loadStartupSettings, readSplashAppearance, STARTUP_SETTINGS_EVENT } from "@/lib/startup-settings";
 import { SplashAnimation } from "./splash-animation";
 import { hydrateKvDb, isKvHydrated } from "@/lib/kv-db";
 import { getThemeAssetMap, readThemeProfile } from "@/lib/theme-storage";
@@ -16,6 +19,17 @@ import { hasPendingMcpOAuthCallback } from "@/lib/mcp-oauth-callback-state";
 import { shouldRequestPwaFullscreen } from "@/lib/pwa-display-mode";
 
 function SplashScreen({ ready = false, onEnter, error, onRetry }: { ready?: boolean; onEnter?: () => void; error?: string; onRetry?: () => void }) {
+  const [appearance, setAppearance] = useState<"original" | "maple">("original");
+  const openedAt = useRef(0);
+  useEffect(() => { const refresh = () => setAppearance(ready ? loadStartupSettings().splash : readSplashAppearance()); refresh(); window.addEventListener(STARTUP_SETTINGS_EVENT, refresh); return () => window.removeEventListener(STARTUP_SETTINGS_EVENT, refresh); }, [ready]);
+  useEffect(() => {
+    if (!openedAt.current) openedAt.current = performance.now();
+    if (!ready || !loadStartupSettings().lockEnabled || !onEnter) return;
+    // The original title/tagline arrives after 8.5s; let its full sequence finish.
+    const duration = appearance === "original" ? 10000 : 5000;
+    const timer = window.setTimeout(onEnter, Math.max(0, duration - (performance.now() - openedAt.current)));
+    return () => window.clearTimeout(timer);
+  }, [ready, onEnter, appearance]);
   return (
     <main className="app-root splash-root" data-testid="startup-splash">
       <section
@@ -25,7 +39,7 @@ function SplashScreen({ ready = false, onEnter, error, onRetry }: { ready?: bool
         <div className="phone-case">
           <div className="phone-frame">
             <div className="phone-shell splash-phone-screen">
-              <SplashAnimation />
+              {appearance === "maple" ? <MapleSplash /> : <SplashAnimation />}
               {!ready && <div className="splash-loading-status" role="status">
                 {error ? <><span>桌面资源暂时未能加载，请检查网络后重试。</span><button type="button" className="ui-btn ui-btn-outline" onClick={onRetry}>重试</button></> : "正在准备桌面…"}
               </div>}
@@ -34,7 +48,7 @@ function SplashScreen({ ready = false, onEnter, error, onRetry }: { ready?: bool
                 className={ready ? "splash-enter-button splash-enter-button-show" : "splash-enter-button"}
                 onClick={onEnter}
                 disabled={!ready}
-                aria-label="Enter"
+                aria-label="进入小手机"
               >
                 <ArrowRight size={18} strokeWidth={1.8} />
               </button>
@@ -205,12 +219,12 @@ export function MainApp() {
         <SplashScreen ready={hydrated && Boolean(Runtime)} error={runtimeError} onRetry={() => setInitAttempt(n => n + 1)} onEnter={() => setSplashDismissed(true)} />
       ) : (
         <main className="app-root">
-          <AppLaunchBoundary label="桌面">
+          <PhoneAccessGate><AppLaunchBoundary label="桌面">
             <Runtime
               initialThemeProfile={preparedDesktopTheme?.profile}
               initialThemeAssets={preparedDesktopTheme?.assets}
             />
-          </AppLaunchBoundary>
+          </AppLaunchBoundary></PhoneAccessGate>
         </main>
       )}
     </AccountGate>

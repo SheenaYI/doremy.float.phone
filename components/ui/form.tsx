@@ -40,16 +40,19 @@ export function Toggle({
   onChange,
   className,
   disabled,
+  label,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   className?: string;
   disabled?: boolean;
+  label?: string;
 }) {
   return (
     <button
       type="button"
       role="switch"
+      aria-label={label}
       aria-checked={checked}
       className={`ui-toggle ${className ?? ""}`}
       data-ui="toggle"

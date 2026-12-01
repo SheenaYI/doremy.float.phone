@@ -12,6 +12,7 @@ import { startDiaryEntryTimerService, stopDiaryEntryTimerService } from "@/lib/d
 import { startFollowUpService, stopFollowUpService } from "@/lib/follow-up-service";
 import { startMomentsService, stopMomentsService } from "@/lib/moments-engine";
 import { bgTimerCleanup } from "@/lib/bg-timer";
+const ReversePhoneApp = dynamic(() => loadAppModule("./checkphone/reverse-phone-app", () => import("./checkphone/reverse-phone-app")).then(m => m.ReversePhoneApp));
 const PhoneThemeApp = dynamic(() => loadAppModule("@/components/phone-theme-app", () => import("@/components/phone-theme-app")).then(m => m.PhoneThemeApp));
 const PhoneCharacterApp = dynamic(() => loadAppModule("@/components/phone-character-app", () => import("@/components/phone-character-app")).then(m => m.PhoneCharacterApp));
 const PhoneSettingsApp = dynamic(() => loadAppModule("@/components/phone-settings-app", () => import("@/components/phone-settings-app")).then(m => m.PhoneSettingsApp));
@@ -4219,6 +4220,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       );
     }
 
+    if (activeApp === "reversephone") return <ReversePhoneApp onClose={() => setActiveApp(null)} />;
     if (activeApp === "memo") return <MemoArchiveApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "archive") return <ArchiveRoomApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "watchtogether") return <WatchTogetherApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;

@@ -1,4 +1,5 @@
 "use client";
+import { runCustomAppAppLockStart, runCustomAppAppLockStatus, runCustomAppAppLockStop, runCustomAppDeviceAdminRequest, runCustomAppDeviceAdminStatus, runCustomAppDeviceAlarmSet, runCustomAppDeviceAppsList, runCustomAppDeviceBrightness, runCustomAppDeviceCheckinRequest, runCustomAppDeviceDnd, runCustomAppDeviceFocusPassCheckInCancel, runCustomAppDeviceFocusPassCheckInSchedule, runCustomAppDeviceForegroundApp, runCustomAppDeviceForegroundTrace, runCustomAppDeviceLockPendingApply, runCustomAppDeviceLockSchedule, runCustomAppDeviceLockScheduleCancel, runCustomAppDeviceLockStart, runCustomAppDeviceLockStatus, runCustomAppDeviceLockStop, runCustomAppDeviceLockTaLine, runCustomAppDeviceLockUpdate, runCustomAppDeviceOverlayRequest, runCustomAppDeviceOverlayStatus, runCustomAppDeviceScreenshot, runCustomAppFocusOverlayEvents, runCustomAppFocusOverlayStop, runCustomAppFocusOverlayUpdate, runCustomAppFocusWidgetPin, runCustomAppFocusWidgetUpdate, runCustomAppScheduledFocusConsume, runCustomAppShellNotify } from "./focus-device-host";
 
 import type { CustomAppPermission, CustomAppPromptProfile, InstalledCustomApp } from "./custom-app-types";
 import {
@@ -177,6 +178,38 @@ const HOST_ACTION_PERMISSIONS: Record<string, CustomAppPermission[]> = {
   "world.write": ["world.write"],
   "world.activate": ["world.activate"],
   "bridge.send": ["bridge.send"],
+  "shell.notify": ["notifications.write"],
+  "device.alarm.set": ["device.alarm.set"],
+  "device.dnd.set": ["device.assist"],
+  "device.brightness.set": ["device.assist"],
+  "device.apps.list": ["device.assist"],
+  "device.foreground.get": ["device.assist"],
+  "device.foreground.trace": ["device.assist"],
+  "device.lock.start": ["device.assist"],
+  "device.lock.update": ["device.assist"],
+  "device.lock.stop": ["device.assist"],
+  "device.lock.status": ["device.assist"],
+  "device.lock.schedule": ["device.assist"],
+  "device.lock.scheduleCancel": ["device.assist"],
+  "device.scheduledFocus.consume": ["device.assist"],
+  "device.appLock.start": ["device.assist"],
+  "device.appLock.stop": ["device.assist"],
+  "device.appLock.status": ["device.assist"],
+  "device.focusWidget.update": ["device.assist"],
+  "device.focusOverlay.update": ["device.assist"],
+  "device.focusOverlay.stop": ["device.assist"],
+  "device.focusOverlay.events": ["device.assist"],
+  "device.focusWidget.pin": ["device.assist"],
+  "device.lock.taLine": ["device.assist"],
+  "device.admin.status": ["device.assist"],
+  "device.admin.request": ["device.assist"],
+  "device.checkin.request": ["device.assist"],
+  "device.checkin.schedule": ["device.assist"],
+  "device.checkin.cancel": ["device.assist"],
+  "device.overlay.status": ["device.assist"],
+  "device.overlay.request": ["device.assist"],
+  "device.lock.pendingApply": ["device.assist"],
+  "device.screenshot": ["device.screenshot"],
 };
 
 function emitHostStateUpdated(): void {
@@ -2358,6 +2391,70 @@ export async function executeCustomAppHostAction(
     case "notification":
     case "ui.notification":
       return createCustomAppNotification(app, payload, onNotice);
+    case "shell.notify":
+      return runCustomAppShellNotify(payload);
+    case "device.alarm.set":
+      return runCustomAppDeviceAlarmSet(app, payload);
+    case "device.dnd.set":
+      return runCustomAppDeviceDnd(app, payload);
+    case "device.brightness.set":
+      return runCustomAppDeviceBrightness(app, payload);
+    case "device.apps.list":
+      return runCustomAppDeviceAppsList(app, payload);
+    case "device.foreground.get":
+      return runCustomAppDeviceForegroundApp(app, payload);
+    case "device.foreground.trace":
+      return runCustomAppDeviceForegroundTrace(app, payload);
+    case "device.screenshot":
+      return runCustomAppDeviceScreenshot();
+    case "device.lock.start":
+      return runCustomAppDeviceLockStart(app, payload);
+    case "device.lock.update":
+      return runCustomAppDeviceLockUpdate(app, payload);
+    case "device.lock.stop":
+      return runCustomAppDeviceLockStop(app, payload);
+    case "device.lock.status":
+      return runCustomAppDeviceLockStatus(app, payload);
+    case "device.lock.schedule":
+      return runCustomAppDeviceLockSchedule(app, payload);
+    case "device.lock.scheduleCancel":
+      return runCustomAppDeviceLockScheduleCancel(app, payload);
+    case "device.scheduledFocus.consume":
+      return runCustomAppScheduledFocusConsume(app, payload);
+    case "device.appLock.start":
+      return runCustomAppAppLockStart(app, payload);
+    case "device.appLock.stop":
+      return runCustomAppAppLockStop(app, payload);
+    case "device.appLock.status":
+      return runCustomAppAppLockStatus(app, payload);
+    case "device.focusWidget.update":
+      return runCustomAppFocusWidgetUpdate(app, payload);
+    case "device.focusOverlay.update":
+      return runCustomAppFocusOverlayUpdate(app, payload);
+    case "device.focusOverlay.stop":
+      return runCustomAppFocusOverlayStop(app, payload);
+    case "device.focusOverlay.events":
+      return runCustomAppFocusOverlayEvents(app, payload);
+    case "device.focusWidget.pin":
+      return runCustomAppFocusWidgetPin(app, payload);
+    case "device.lock.taLine":
+      return runCustomAppDeviceLockTaLine(app, payload);
+    case "device.admin.status":
+      return runCustomAppDeviceAdminStatus(app, payload);
+    case "device.admin.request":
+      return runCustomAppDeviceAdminRequest(app, payload);
+    case "device.checkin.request":
+      return runCustomAppDeviceCheckinRequest(app, payload);
+    case "device.checkin.schedule":
+      return runCustomAppDeviceFocusPassCheckInSchedule(app, payload);
+    case "device.checkin.cancel":
+      return runCustomAppDeviceFocusPassCheckInCancel(app, payload);
+    case "device.lock.pendingApply":
+      return runCustomAppDeviceLockPendingApply(app, payload);
+    case "device.overlay.status":
+      return runCustomAppDeviceOverlayStatus(app, payload);
+    case "device.overlay.request":
+      return runCustomAppDeviceOverlayRequest(app, payload);
     case "db.update":
     case "app.data.update":
       return updateCustomAppDataRecord(app, payload);

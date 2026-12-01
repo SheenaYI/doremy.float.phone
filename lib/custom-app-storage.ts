@@ -219,6 +219,12 @@ function formatInstallConflict(conflict: NonNullable<ReturnType<typeof getCustom
 function normalizePermission(value: unknown): CustomAppPermission | null {
   const text = cleanText(value, 80);
   const allowed = new Set<CustomAppPermission>([
+    "device.alarm.set",
+    "device.assist",
+    "device.dnd.set",
+    "device.screenshot",
+    "device.apps.list",
+
     "app.data.read",
     "app.data.write",
     "app.assets.read",

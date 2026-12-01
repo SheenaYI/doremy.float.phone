@@ -40,6 +40,8 @@ export function ApiSettings() {
     const [isNewConfig, setIsNewConfig] = useState(false);
     const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
     const [isLoaded, setIsLoaded] = useState(false);
+    const [renamingGroup, setRenamingGroup] = useState<string | null>(null);
+    const [groupDraft, setGroupDraft] = useState("");
 
     // Testing and Fetching states
     const [isFetching, setIsFetching] = useState<Record<string, boolean>>({});
@@ -352,6 +354,7 @@ export function ApiSettings() {
 
     if (!isLoaded) return null;
 
+    const groups = Array.from(new Set(configs.map(config => config.group?.trim() || ""))).sort((a, b) => a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, "zh-CN"));
     return (
         <div className="flex flex-col gap-6">
             <div className="flex items-center">
@@ -372,8 +375,16 @@ export function ApiSettings() {
                     </button>
                 </div>
             ) : (
-                <div className="grid grid-cols-2 gap-3">
-                    {configs.map(config => (
+                <div className="flex flex-col gap-4">
+                <p className="menu-desc">在配置里填写分组名称即可收纳；分组不影响角色和应用的 API 绑定。</p>
+                {groups.map(group => <details key={group} open className="api-config-group">
+                    <summary className="menu-label font-semibold cursor-pointer" style={{ padding: "12px 0" }}>{group || "未分组"} · {configs.filter(c => (c.group?.trim() || "") === group).length}</summary>
+                    {group && <div className="flex gap-2 items-center mb-3 flex-wrap">
+                        {renamingGroup === group ? <form className="flex gap-2" onSubmit={e => { e.preventDefault(); const name = groupDraft.trim().slice(0, 60); if (name) persist(configs.map(c => c.group?.trim() === group ? { ...c, group: name } : c)); setRenamingGroup(null); }}><Input aria-label="分组新名称" value={groupDraft} maxLength={60} onChange={e => setGroupDraft(e.target.value)} /><button type="submit" className="ui-btn ui-btn-outline">保存</button><button type="button" className="ui-link-btn" onClick={() => setRenamingGroup(null)}>取消</button></form> : <button type="button" className="ui-link-btn" onClick={() => { setRenamingGroup(group); setGroupDraft(group); }}>重命名分组</button>}
+                        <button type="button" className="ui-link-btn" onClick={() => persist(configs.map(c => c.group?.trim() === group ? { ...c, group: undefined } : c))}>解散分组，保留配置</button>
+                    </div>}
+                    <div className="grid grid-cols-2 gap-3">
+                    {configs.filter(config => (config.group?.trim() || "") === group).map(config => (
                         <div
                             key={config.id}
                             className="ui-config-card min-w-0 cursor-pointer"
@@ -419,6 +430,8 @@ export function ApiSettings() {
                             </div>
                         </div>
                     ))}
+                    </div>
+                </details>)}
                 </div>
             )}
 
@@ -445,6 +458,11 @@ export function ApiSettings() {
                                                 onChange={(e) => updateConfig(config.id, { name: e.target.value })}
                                                 placeholder="例如: 我的 OpenAI"
                                             />
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <label className="menu-desc ml-1" htmlFor="api-group-name">收纳分组</label>
+                                            <Input id="api-group-name" list="api-group-options" value={config.group || ""} maxLength={60} placeholder="留空为未分组，也可填写新分组" onChange={e => updateConfig(config.id, { group: e.target.value })} />
+                                            <datalist id="api-group-options">{groups.filter(Boolean).map(group => <option key={group} value={group} />)}</datalist>
                                         </div>
                                         <div className="flex flex-col gap-1">
                                             <label className="menu-desc ml-1">服务商 (Provider)</label>

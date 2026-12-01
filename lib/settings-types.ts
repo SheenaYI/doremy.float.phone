@@ -161,6 +161,8 @@ export type ModelPriceConfig = {
 
 export type ApiConfig = {
     id: string;
+    /** 仅用于设置页收纳，不改变 API 绑定。 */
+    group?: string;
     name?: string;
     provider: string;
     apiKey: string;

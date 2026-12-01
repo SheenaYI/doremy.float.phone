@@ -248,3 +248,9 @@ https://github.com/doremy1203/doremy.float.phone/blob/main/android-shell/README.
   - 保留 `vnmode` / `vn` 标识、原漫卷资源和单人存档；新增世界地图、角色点触、多人见面与章节图库。
   - 点触部位编辑、透明区域过滤与冷却交互参考用户提供的「贴贴.zip」，由本项目重新实现，不运行或嵌入附件页面。
   - 位置与动态只在用户点击更新时推演；世界首页和资源图片按需加载。对白与原生状态抽屉支持明色、暗色切换。
+
+### 本地小功能改善的补充来源
+
+- 角色陪伴专注及相关设备 SDK 适配：选择性引入 [`doremy1203/doremy.float.phone`](https://github.com/doremy1203/doremy.float.phone/tree/27ad342c18d93c67692549e588bc417fafbb139a/custom-apps/focus-companion) 的 doris 角色陪伴专注 1.10.2（AGPL-3.0），本地新增可跳过总结／出题的入口及全局锁应用权限。未整体合并上游 Android 原生服务。
+- 反查岗流程参考 [`jianchu-in/momo.float.phone`](https://github.com/jianchu-in/momo.float.phone/tree/9e030eb966c594497e55ee1828fea6cf6a18154c)（AGPL-3.0），适配本项目的单用户存储、独立角色账本及代发动态／小红书需求。
+- 本轮功能、验收边界及金融素材的只读评估见 `docs/small-features-20261202.md` 和 `docs/finance-stock-review-20261202.md`。
