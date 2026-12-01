@@ -46,6 +46,51 @@ export function updateWorld(world: WorldDefinition) {
         throw new Error('世界已不存在');
     saveWorldData({ ...d, worlds: d.worlds.map(w => w.id === world.id ? { ...world, name: world.name.trim().slice(0, 80), characterIds: [...new Set(world.characterIds)] } : w) }, { worldId: world.id, kind: 'world' });
 }
+/** Create only small World entries; the existing resource maps/pins/images remain untouched. */
+export function inheritWorldsFromVnMaps(characterIds: string[]): WorldDefinition[] {
+    if (!isKvHydrated()) return [];
+    // Unreadable World data may be recoverable; automatic inheritance must never replace it.
+    const raw = kvGet(KEY);
+    if (raw) { try {
+        const saved = JSON.parse(raw);
+        if (!saved || !Array.isArray(saved.worlds) || !Array.isArray(saved.roles) || !Array.isArray(saved.looks)) return [];
+    } catch { return []; } }
+    const data = loadWorldData(), maps = loadVnMaps(), mapIds = new Set(maps.map(map => map.id));
+    const boundRoots = new Set(data.worlds.map(world => world.rootMapId));
+    const roots = maps.filter(map => (!map.parentId || !mapIds.has(map.parentId)) && !boundRoots.has(map.id));
+    if (!roots.length) return [];
+    const knownCharacters = new Set(characterIds);
+    const added = roots.map(root => {
+        const descendants = new Set([root.id]);
+        let changed = true;
+        while (changed) { changed = false; for (const map of maps) {
+            if (map.parentId && descendants.has(map.parentId) && !descendants.has(map.id)) { descendants.add(map.id); changed = true; }
+        } }
+        const members = root.characterId
+            ? [...new Set(maps.filter(map => descendants.has(map.id)).map(map => map.characterId).filter(id => knownCharacters.has(id)))]
+            : [...knownCharacters];
+        const stableId = `vn-map-world:${root.id}`;
+        return { id: data.worlds.some(world => world.id === stableId) ? worldId() : stableId,
+            name: root.name, description: '', rootMapId: root.id, characterIds: members,
+            weather: '晴', clock: 'real' as const, createdAt: new Date().toISOString() };
+    });
+    const worlds = [...data.worlds, ...added];
+    const lastWorldId = worlds.some(world => world.id === data.prefs.lastWorldId) ? data.prefs.lastWorldId : worlds[0]?.id;
+    saveWorldData({ ...data, worlds, prefs: { ...data.prefs, lastWorldId } }, { kind: 'world' });
+    return added;
+}
+
+/** Direct binding: IDs, images, pins and child links stay in the original VN resource store. */
+export function useVnMapForWorld(worldId: string, rootMapId: string): WorldDefinition {
+    const world = loadWorldData().worlds.find(item => item.id === worldId);
+    if (!world) throw new Error('世界已不存在');
+    const maps = loadVnMaps(), root = maps.find(map => map.id === rootMapId);
+    if (!root || (root.parentId && maps.some(map => map.id === root.parentId))) throw new Error('请选择已有的根地图');
+    const next = { ...world, rootMapId: root.id };
+    updateWorld(next);
+    return next;
+}
+
 export function getWorldRole(worldId: string, characterId: string): WorldRoleState {
     return loadWorldData().roles.find(r => r.worldId === worldId && r.characterId === characterId) || { worldId, characterId, work: { text: '未记录' }, body: { text: '未记录' }, mood: { text: '未记录' }, version: 0 };
 }

@@ -45,10 +45,12 @@ import { VnGenerationSettings } from "./vn-generation-settings";
 import { VnStatusFloat } from "./vn-status-float";
 import { VnStatusSettings } from "./vn-status-settings";
 import { WorldCast } from "../world/world-cast";
+import { WorldMeetingInfo } from "../world/world-meeting-info";
+import { loadVnMaps } from "@/lib/vn-map-storage";
 import { WorldAsset } from "../world/world-ui";
 import { WorldSettings } from "../world/world-settings";
 import { getThemeAssetMap } from "@/lib/theme-storage";
-import { loadWorldData, loadWorldGallery, getWorldLook, worldTime } from "@/lib/world-storage";
+import { loadWorldData, loadWorldGallery, getWorldLook } from "@/lib/world-storage";
 import { WORLD_CG_EVENT } from "@/lib/world-image";
 import type { WorldImageRequest } from "../world/world-image-composer";
 import type { WorldGalleryImage } from "@/lib/world-types";
@@ -190,6 +192,11 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
   const session = (sessionIdProp ? getVnSessionById(sessionIdProp) : createOrGetVnSession(characterId))!;
   const participantIds = useMemo(()=>session.worldContext?.participantIds || [characterId],[session.worldContext?.participantIds,characterId]);
   const world = loadWorldData().worlds.find(w=>w.id===session.worldContext?.worldId);
+  const meetingPlace = useMemo(() => {
+    if (currentScene) return currentScene;
+    const map = loadVnMaps().find(m => m.id === session.worldContext?.mapId);
+    return map?.pins.find(pin => pin.id === session.worldContext?.pinId)?.name || map?.name || "未指定地点";
+  }, [currentScene, session.worldContext?.mapId, session.worldContext?.pinId]);
   useEffect(()=>{const sync=()=>{const current=getVnSessionById(session.id)?.chapters[chapterIndex]?.visual;setCgImage(current?loadWorldGallery({sessionId:session.id,chapterIndex}).find(i=>i.id===current.cgId):undefined);};sync();const changed=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.sessionId===session.id&&d.chapterIndex===chapterIndex){sync();setShowCg(true);}};window.addEventListener(WORLD_CG_EVENT,changed);return()=>window.removeEventListener(WORLD_CG_EVENT,changed);},[session.id,chapterIndex]);
   useEffect(()=>{if(inactive){setAutoMode(false);activeVoicePlaybackRef.current?.abort();}},[inactive]);
   const isArchived = session.chapters[chapterIndex]?.archived ?? false;
@@ -1185,7 +1192,7 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
       {/* ── Atmospheric Overlay ── */}
       <div className="vn-atmosphere" />
 
-      {worldMode ? <div className="vn-topbar" onClick={e=>e.stopPropagation()}><div className="vn-topbar-safe-area"/><div className="vn-topbar-content"><button className="vn-topbar-btn" aria-label="返回" onClick={onClose}><ArrowLeft size={20}/></button><div className={worldStyles.meetingInfo}><span>{worldTime(world).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · {worldTime(world).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}</span><span>{world?.name||"世界"} · {currentScene||"未指定地点"}</span></div><div className="vn-topbar-right"><button className="vn-topbar-btn" aria-label="剧情设置" onClick={()=>setSettingsOpen(true)}><Settings2 size={18}/></button><button className="vn-topbar-btn" aria-label="回顾" disabled={isGenerating} onClick={()=>setRoundReviewOpen(true)}><BookOpen size={18}/></button></div></div></div> : <>
+      {worldMode ? <div className={`vn-topbar ${worldStyles.meetingHeader}`} onClick={e=>e.stopPropagation()}><div className="vn-topbar-safe-area"/><div className={`vn-topbar-content ${worldStyles.meetingTopbar}`}><button className="vn-topbar-btn" aria-label="返回" onClick={onClose}><ArrowLeft size={20}/></button><div className="vn-topbar-right"><button className="vn-topbar-btn" aria-label="剧情设置" onClick={()=>setSettingsOpen(true)}><Settings2 size={18}/></button><button className="vn-topbar-btn" aria-label="回顾" disabled={isGenerating} onClick={()=>setRoundReviewOpen(true)}><BookOpen size={18}/></button></div></div><WorldMeetingInfo world={world} place={meetingPlace}/></div> : <>
       {/* ── Top Bar ── */}
       <div className="vn-topbar" onClick={(e) => e.stopPropagation()}>
         <div className="vn-topbar-safe-area" />

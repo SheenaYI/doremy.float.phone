@@ -6,7 +6,7 @@ import { loadCharacters } from '@/lib/character-storage';
 import { createWorldVnSession, createOrGetVnSession, getVnSessionById, startNewChapter } from '@/lib/vn-storage';
 import { loadVnMaps, saveVnMap } from '@/lib/vn-map-storage';
 import { loadVnScenes, loadVnSprites } from '@/lib/vn-asset-storage';
-import { getWorldRole, getWorldLook, saveWorldLook, patchWorldPreferences, updateWorld, worldMaps } from '@/lib/world-storage';
+import { getWorldRole, getWorldLook, saveWorldLook, patchWorldPreferences, updateWorld, worldMaps, inheritWorldsFromVnMaps } from '@/lib/world-storage';
 import type { WorldGalleryImage, WorldMeetingContext } from '@/lib/world-types';
 import { WorldAsset, WorldHeader, WorldBusy, WorldNotice, useWorldData } from './world-ui';
 const WorldMap = dynamic(() => import('./world-map').then(m => m.WorldMap), { loading: () => <WorldBusy label="正在打开地图…"/> });
@@ -41,6 +41,7 @@ export default function WorldApp({ onClose }: {
     }>(), [meeting, setMeeting] = useState<Meeting>(), [chapters, setChapters] = useState<Meeting>(), [notice, setNotice] = useState(''), [leaving, setLeaving] = useState<'map' | 'roles'>();
     const previous = useRef<View>('role'), pickLocation = useRef<Location | undefined>(undefined), navTimer = useRef<ReturnType<typeof setTimeout> | null>(null), welcomed = useRef(false);
     const world = data.worlds.find(w => w.id === worldChoice) || data.worlds[0];
+    useEffect(() => { inheritWorldsFromVnMaps(loadCharacters().map(character => character.id)); }, []);
     useEffect(() => { if (view === 'home')
         welcomed.current = true; return () => { if (navTimer.current)
         clearTimeout(navTimer.current); }; }, [view]);

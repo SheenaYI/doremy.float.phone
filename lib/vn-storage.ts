@@ -142,6 +142,16 @@ export function loadVnSessions(): VnSession[] {
   return [..._sessionsCache].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+/** Old single-role saves have no worldContext. A missing world is never a match. */
+export function loadWorldVnSessions(worldId?: string, characterId?: string): VnSession[] {
+  if (!worldId) return [];
+  return loadVnSessions().filter(session => {
+    const context = session.worldContext;
+    return Boolean(context && context.worldId === worldId && Array.isArray(context.participantIds)
+      && (!characterId || context.participantIds.includes(characterId)));
+  });
+}
+
 export function createOrGetVnSession(characterId: string): VnSession {
   const normalized = normalizeVnSessions(_sessionsCache);
   if (normalized.changed) {
@@ -728,7 +738,7 @@ export function loadVnProjectionEntries(
   characterId: string,
   options?: { afterTimestamp?: string }
 ): VnProjectionEntry[] {
-  const sessions = _sessionsCache.filter(s=>s.characterId===characterId || s.worldContext?.participantIds.includes(characterId));
+  const sessions = _sessionsCache.filter(s=>s.characterId===characterId || s.worldContext?.participantIds?.includes(characterId));
   if (!sessions.length) return [];
   const ids=new Set(sessions.map(s=>s.id));const messagesBySession=new Map<string,VnMessage[]>();
   for(const message of _messagesCache){if(!ids.has(message.sessionId))continue;const bucket=messagesBySession.get(message.sessionId)||[];bucket.push(message);messagesBySession.set(message.sessionId,bucket);}

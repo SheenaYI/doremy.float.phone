@@ -475,10 +475,11 @@ export function VnSelect({ onSettings, characterIds, renderImage, onClose, onSel
         <div className="vns-empty">请先创建角色</div>
       ) : (
         <div className="vns-strips" ref={scrollRef}>
-          {characters.map((char) => (
+          {characters.map((char, index) => (
             <div
               key={char.id}
               className="vns-strip"
+              data-name-position={activeId === char.id || (index + 1) % 3 === 0 ? "bottom" : "top"}
               data-active={activeId === char.id ? "true" : undefined}
               onClick={() => handleSelect(char.id)}
             >

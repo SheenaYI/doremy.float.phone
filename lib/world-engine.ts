@@ -5,7 +5,7 @@ import { loadMemoryConfig } from './memory-storage';
 import { retrieveCoreMemoriesForPrompt, retrieveMemoriesForPrompt } from './memory-service';
 import { getWorldRole, loadWorldData, worldMaps, worldTime, setWorldRole, addWorldActivity, loadWorldActivities, saveWorldReport, getWorldLook } from './world-storage';
 import { loadVnScenes, loadVnSprites } from './vn-asset-storage';
-import { loadVnSessions, loadVnMessages } from './vn-storage';
+import { loadWorldVnSessions, loadVnMessages } from './vn-storage';
 import { parseVnResponse } from './vn-parser';
 import type { WorldDefinition, WorldMeetingContext, WorldRoleState, WorldStateCard } from './world-types';
 import { jsonrepair } from 'jsonrepair';
@@ -45,7 +45,7 @@ export async function worldRoleContext(world: WorldDefinition, characterId: stri
         throw new Error('角色不属于当前世界');
     const config = loadMemoryConfig();
     const [core, long] = await Promise.all([retrieveCoreMemoriesForPrompt(characterId, config), retrieveMemoriesForPrompt(characterId, query, config)]);
-    const recent = loadVnSessions().find(s => s.worldContext?.worldId === world.id && s.worldContext.participantIds.includes(characterId));
+    const recent = loadWorldVnSessions(world.id, characterId)[0];
     const history = recent ? loadVnMessages(recent.id).slice(-6).map(m => parseVnResponse(m.rawContent).frames.filter(f => f.text).map(f => `${f.speaker || '旁白'}：${f.text}`).join('\n')).join('\n').slice(-5000) : '';
     return `角色：${character.name}（${characterId}）\n人设：${character.persona.slice(0, 14000)}\n用户：${resolveUserIdentity(characterId, 'vn')?.name || '用户'}\n世界：${world.name}\n世界背景：${world.description.slice(0, 6000)}\n时间：${worldTime(world).toISOString()}\n天气：${world.weather}\n角色当前状态：${JSON.stringify(getWorldRole(world.id, characterId))}\n角色个人记忆（仅此人知晓，不使别人全知）：\n${[...core, ...long].map(m => m.content).join('\n').slice(0, 16000)}\n此世界近期见面：\n${history}`;
 }

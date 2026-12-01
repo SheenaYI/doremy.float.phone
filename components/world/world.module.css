@@ -1072,24 +1072,47 @@
 .app :global(.vn-status-float) {
   max-height: 120px
 }
+.app .meetingHeader {
+  background: none;
+  pointer-events: none;
+}
+.meetingTopbar button { pointer-events: auto; }
 .meetingInfo {
-  font-size: 11px;
-  line-height: 1.6;
-  background: #fffffff0;
-  border: 1px solid var(--world-line);
-  padding: 5px 9px;
-  border-radius: 10px;
-  max-width: 190px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis
+  align-self: flex-start;
+  margin: 14px 20px 0;
+  max-width: calc(100% - 40px);
+  color: #fff;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-shadow: 0 1px 3px rgba(0,0,0,.5), 0 3px 14px rgba(0,0,0,.28);
+  pointer-events: none;
 }
-.meetingInfo span {
+.meetingClock {
   display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis
+  font-size: clamp(38px,11cqi,48px);
+  line-height: 1.12;
+  font-weight: 300;
+  letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
 }
+.meetingMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  letter-spacing: .025em;
+  white-space: nowrap;
+}
+.meetingMeta > :not(:first-child)::before {
+  content: '·';
+  margin-inline: 8px;
+  opacity: .7;
+}
+.meetingMeta > :not(:last-child) { flex-shrink: 0; }
+.meetingPlace { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .meetingStar {
   position: absolute;
   left: 16px;
@@ -1347,3 +1370,46 @@
 @media(max-height:650px){.app :global(.vn-dialogue){--vn-dialogue-clearance:150px}}
 /* Match the host phone's status-bar inset, including Android and frameless mode. */
 .header { padding-top: calc(var(--page-header-safe-top, env(safe-area-inset-top, 0px)) + 8px); }
+
+/* Names sit outside each image: taller cards below, shorter cards above. */
+.app :global(.vns-strip[data-name-position]) {
+  overflow: visible;
+  border: 0!important;
+  box-shadow: none;
+}
+.app :global(.vns-strip[data-name-position]::after) { display: none; }
+.app :global(.vns-strip[data-name-position] .vns-strip-bg) {
+  overflow: hidden;
+  border-radius: inherit;
+  border: 1px solid var(--world-line);
+  filter: brightness(.94) saturate(.94);
+}
+.app :global(.vns-strip[data-active=true] .vns-strip-bg) { filter: none; }
+.app :global(.vns-strip[data-name-position] .vns-strip-info) {
+  top: calc(100% + 12px);
+  bottom: auto;
+  left: 0;
+  right: 0;
+  padding: 0;
+  background: transparent;
+  writing-mode: horizontal-tb;
+  transform: none;
+  align-items: flex-start;
+  gap: 4px;
+}
+.app :global(.vns-strip[data-name-position=top] .vns-strip-info) {
+  top: auto;
+  bottom: calc(100% + 12px);
+}
+.app :global(.vns-strip[data-name-position] .vns-strip-info .vns-strip-name) {
+  color: var(--world-ink);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: .02em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+}
+.app :global(.vns-strip[data-name-position] .vns-strip-sub) { color: var(--world-muted); letter-spacing: 0; }
+.app :global(.vns-strip[data-name-position] .vns-enter) { bottom: 18px; animation: none; }
+.app :global(.vns-strip[data-name-position=bottom]) { height: 66%; }

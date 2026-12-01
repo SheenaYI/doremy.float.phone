@@ -1,9 +1,9 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
-import { Check, Copy, MapPin, Plus, Trash2, Upload } from 'lucide-react';
-import { addVnMap, cloneVnMapTree, deleteVnMap, loadVnMaps, saveVnMap, type VnMap, type VnMapPin } from '@/lib/vn-map-storage';
+import { Check, MapPin, Plus, Trash2, Upload } from 'lucide-react';
+import { addVnMap, deleteVnMap, loadVnMaps, saveVnMap, type VnMap, type VnMapPin } from '@/lib/vn-map-storage';
 import { loadVnScenes } from '@/lib/vn-asset-storage';
-import { updateWorld, worldMaps, worldId, addWorldGallery } from '@/lib/world-storage';
+import { updateWorld, worldMaps, worldId, addWorldGallery, useVnMapForWorld } from '@/lib/world-storage';
 import type { WorldDefinition } from '@/lib/world-types';
 import { WorldAsset, WorldNotice } from './world-ui';
 import styles from './world.module.css';
@@ -68,20 +68,17 @@ export function WorldMapEditor({ world, onChange }: {
     finally {
         setBusy(false);
     } }}/></div>
-    <label>引用已有漫卷地图<select value={importId} onChange={e => setImportId(e.target.value)}><option value="">选择一份地图及其下级地图</option>{sourceRoots.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label><div className={styles.actions}><button disabled={!importId} onClick={() => { try {
-        const copy = cloneVnMapTree(importId);
-        if (world.rootMapId && active)
-            saveVnMap({ ...copy, parentId: active.id });
-        else
-            updateWorld({ ...world, rootMapId: copy.id });
-        setActiveId(copy.id);
+    <p className={styles.hint}>直接使用资源库里的地图、地标与上下级关系，无需重新导入。在这里编辑会同步到漫卷资源。</p>
+    <label>直接使用已有漫卷地图<select value={importId} onChange={e => setImportId(e.target.value)}><option value="">选择一份地图及其下级地图</option>{sourceRoots.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label><div className={styles.actions}><button disabled={!importId} onClick={() => { try {
+        useVnMapForWorld(world.id, importId);
+        setActiveId(importId);
         refresh(n => n + 1);
         onChange();
-        setNotice('已引用原图片，并建立独立的地图层级；原地图保留');
+        setNotice('已使用原地图，原图片、地标与下级地图直接沿用');
     }
     catch (e) {
         setNotice(e instanceof Error ? e.message : '引用失败');
-    } }}><Copy size={16}/>加入当前世界</button></div>
+    } }}><MapPin size={16}/>设为当前世界根地图</button></div>
     {active && <>
       <div className={styles.sectionHead}><h2>{active.name}</h2><button onClick={() => { const p: VnMapPin = { id: worldId(), name: '新地点', x: 50, y: 50 }; persist({ ...active, pins: [...active.pins, p] }); setPinId(p.id); }}><Plus size={16}/>地标</button></div>
       <div className={styles.mapPreview} ref={board} style={{ aspectRatio: String(aspect), width: `min(100%,${320 * aspect}px)`, minHeight: 0, marginInline: "auto" }}><WorldAsset id={active.assetId} alt={active.name} priority onLoad={(w, h) => setAspect(w / h)}/>{active.pins.map(p => <button key={p.id} className={styles.mapPin} style={{ left: `${p.x}%`, top: `${p.y}%` }} aria-label={`编辑地标${p.name}`} onClick={() => setPinId(p.id)} onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); const rect = board.current!.getBoundingClientRect(); drag.current = { id: p.id, x: p.x, y: p.y, rect }; setPinId(p.id); }} onPointerMove={e => { if (drag.current?.id !== p.id)
