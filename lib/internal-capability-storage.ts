@@ -1500,7 +1500,7 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
     {
         id: REVERSE_PHONE_CAPABILITY_ID,
         name: "反查岗",
-        description: "在用户预先开放的范围内查看与操作虚拟手机，支持代发消息、动态、小红书与角色出资购物。具体权限在反查岗应用中按角色设置。",
+        description: "在用户预先开放的范围内查看与操作虚拟手机，支持代发消息、动态、小红书与角色出资购物。具体权限在设置 → 聊天工具箱 → 反查岗中按角色设置。",
         enabled: true,
         mode: "auto",
         createdAt: 0,

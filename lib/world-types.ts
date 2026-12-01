@@ -80,6 +80,7 @@ export type WorldGalleryImage = {
     inCalendar?: boolean;
 };
 export type WorldPreferences = {
+    theme?: 'light' | 'dark';
     dialogueTheme?: 'light' | 'dark';
     mapHeroAssetId?: string;
     roleHeroAssetId?: string;

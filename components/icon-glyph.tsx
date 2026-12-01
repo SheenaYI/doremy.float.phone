@@ -63,7 +63,6 @@ const MDI_PATHS: Record<IconId, string> = {
   appmarket: mdiPackageVariant,
   xiaohongshu: mdiPackageVariant,
   checkphone: mdiCellphone,
-  reversephone: mdiCellphone,
   shopping: mdiShopping,
   calendar: mdiCalendarMonth,
   interview_magazine: mdiMicrophone,

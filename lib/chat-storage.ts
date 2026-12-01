@@ -124,6 +124,7 @@ export type ChatMessage = {
         | "red_packet" | "transfer" | "location"
         | "poke" | "sticker" | "quote" | "dice"
         | "voice_call" | "video_call"
+        | "reverse_phone_invite"
         | "meeting_invite"
         | "accept_red_packet" | "decline_red_packet" | "accept_transfer" | "decline_transfer"
         | "payment_request" | "accept_payment_request" | "decline_payment_request"
@@ -160,6 +161,7 @@ export type ChatMessage = {
     listeningContext?: import("./music-listening").MusicListeningContext | null;
     mediaUrl?: string;
     mediaData?: {
+        reversePhoneInvite?: { characterId: string; userIdentityId: string | null; status: "pending" | "running" | "completed" | "stopped" | "failed"; recordId?: string; error?: string };
         callEndMarker?: boolean;
         amount?: number;          // 红包/转账金额
         count?: number;           // 红包个数

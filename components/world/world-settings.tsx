@@ -69,6 +69,7 @@ export function WorldSettings({ initialTab = 'map', worldId: initialWorldId, cha
     if (touch && role)
         return <TouchEditor characterId={role.id} {...touch} onClose={() => setTouch(null)}/>;
     return <section className={styles.page}><WorldHeader title="世界设置" onBack={onClose}/><nav className={styles.settingsNav} aria-label="世界设置分类">{(['map', 'character', 'story', 'api'] as const).map((id, i) => <button key={id} aria-pressed={tab === id} onClick={() => { setTab(id); setNotice(''); }}>{['地图', '角色', '剧情', 'API'][i]}</button>)}</nav><div className={styles.scroll} key={tab}>
+    <section className={`${styles.section} ${styles.form}`}><h2>世界外观</h2><label>全局主题<select value={data.prefs.theme === 'dark' ? 'dark' : 'light'} onChange={e => act(() => patchWorldPreferences({ theme: e.target.value as 'light' | 'dark' }))}><option value="light">亮色</option><option value="dark">暗色</option></select></label><p className={styles.hint}>应用于世界内的页面与设置，自动记住选择。见面对白仍可在剧情中单独设置。</p></section>
     <input hidden type="file" accept="image/*" ref={file} onChange={async (e) => { const blob = e.target.files?.[0]; e.target.value = ''; if (!blob)
         return; setBusy(true); try {
         const action = uploadAction.current;

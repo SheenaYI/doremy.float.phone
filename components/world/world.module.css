@@ -4,8 +4,8 @@
   isolation: isolate;
   container-type: inline-size;
   overflow: hidden;
-  background: #fafaf8;
-  color: #242624;
+  background: var(--world-bg);
+  color: var(--world-ink);
   --world-bg: #fafaf8;
   --world-surface: #fff;
   --world-ink: #242624;
@@ -13,11 +13,28 @@
   --world-line: #dfe3de;
   --world-accent: #51685b;
   --world-soft: #edf1ec;
+  --world-overlay: #fffffff0;
+  --world-selection: #d8e3d9;
+  --world-scrollbar: #b4beb5;
   color-scheme: light;
   font-family: var(--font-ui, -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif);
   font-size: 14px;
   line-height: 1.6
 }
+.app[data-world-theme=dark] {
+  --world-bg: #171c19;
+  --world-surface: #222a25;
+  --world-ink: #edf1ec;
+  --world-muted: #b3bfb5;
+  --world-line: #435047;
+  --world-accent: #b4cdbb;
+  --world-soft: #2c3830;
+  --world-overlay: #222a25f2;
+  --world-selection: #435c4a;
+  --world-scrollbar: #65796b;
+  color-scheme: dark;
+}
+
 .app * {
   box-sizing: border-box
 }
@@ -81,11 +98,11 @@
   color: var(--world-ink)
 }
 .app ::selection {
-  background: #d8e3d9
+  background: var(--world-selection)
 }
 .app * {
   scrollbar-width: thin;
-  scrollbar-color: #b4beb5 transparent
+  scrollbar-color: var(--world-scrollbar) transparent
 }
 .page {
   position: absolute;
@@ -164,7 +181,7 @@
   padding: 12px 14px;
   border: 1px solid var(--world-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--world-surface);
   overflow-wrap: anywhere;
   margin: 12px 0
 }
@@ -353,7 +370,7 @@
   padding: 0!important;
   border-radius: 16px!important;
   border: 1px solid var(--world-line)!important;
-  background: #fff!important;
+  background: var(--world-surface)!important;
   overflow: visible;
   transform-origin: 50% 50%;
   transform-style: preserve-3d;
@@ -394,7 +411,7 @@
   gap: 14px;
   padding: 12px 16px;
   position: relative;
-  background: #fff;
+  background: var(--world-surface);
   min-height: 65px;
   border-radius: 0 0 15px 15px;
   text-align: left
@@ -453,7 +470,7 @@
   overflow: hidden
 }
 .mapPage {
-  background: #f0f2ed
+  background: var(--world-soft)
 }
 .mapHeading {
   position: absolute;
@@ -475,7 +492,7 @@
 .mapHeading>span {
   display: inline-flex;
   padding: 4px 10px;
-  background: #ffffffdc;
+  background: var(--world-overlay);
   border-radius: 8px
 }
 .mapCanvas {
@@ -494,7 +511,7 @@
   will-change: transform
 }
 .mapBoard>.asset {
-  background: #e4e9e0
+  background: var(--world-soft)
 }
 .mapPin {
   position: absolute;
@@ -506,7 +523,7 @@
   min-height: 38px!important;
   padding: 5px!important;
   border-radius: 10px!important;
-  color: #263d2f!important
+  color: var(--world-ink)!important
 }
 .mapPin span {
   max-width: 110px;
@@ -515,7 +532,7 @@
   overflow: hidden;
   font-size: 12px;
   padding: 2px 7px;
-  background: #fffffff0;
+  background: var(--world-overlay);
   border-radius: 5px;
   box-shadow: 0 2px 5px #0001
 }
@@ -528,9 +545,9 @@
   padding: 3px!important;
   min-width: 42px!important;
   min-height: 42px!important;
-  border: 2px solid #fff!important;
+  border: 2px solid var(--world-surface)!important;
   border-radius: 50%!important;
-  background: #fff!important;
+  background: var(--world-surface)!important;
   box-shadow: 0 3px 9px #0002
 }
 .mapRole .avatar {
@@ -548,7 +565,7 @@
   z-index: 4
 }
 .mapTools button {
-  background: #fff!important;
+  background: var(--world-surface)!important;
   border: 1px solid var(--world-line)!important;
   box-shadow: 0 3px 8px #0001;
   width: 44px;
@@ -641,7 +658,7 @@
   z-index: 3
 }
 .roleToolbar button {
-  background: #ffffffed;
+  background: var(--world-overlay);
   border: 1px solid var(--world-line);
   padding: 10px
 }
@@ -650,7 +667,7 @@
   left: 18px;
   right: 18px;
   bottom: 16px;
-  background: #fffffff5;
+  background: var(--world-overlay);
   border-radius: 12px;
   padding: 13px 15px;
   border: 1px solid var(--world-line);
@@ -701,7 +718,7 @@
   gap: 10px
 }
 .stateCards article {
-  background: #fff;
+  background: var(--world-surface);
   border: 1px solid var(--world-line);
   border-radius: 12px;
   padding: 11px 10px;
@@ -907,7 +924,7 @@
   position: relative;
   min-height: 240px;
   height: 340px;
-  background: #edf0ea;
+  background: var(--world-soft);
   overflow: hidden;
   touch-action: none
 }
@@ -955,52 +972,32 @@
 .chapterOverlay {
   position: absolute;
   inset: 0;
-  background: #fafaf8;
+  background: var(--world-bg);
   z-index: 30
 }
 .chapterOverlay :global(.vnc-bg),.chapterOverlay :global(.vnc-stars) {
   display: none
 }
 .app :global(.vns-shell) {
-  --vn-bg: #fafaf8;
-  --vn-text: #242624;
-  background: #fafaf8;
-  color: #242624
+  --vn-bg: var(--world-bg);
+  --vn-text: var(--world-ink);
+  --vns-strip-filter: brightness(.4) saturate(.6);
+  --vns-strip-filter-active: brightness(.7) saturate(.9);
+  --vns-strip-overlay: linear-gradient(180deg, transparent 40%, rgba(0,0,0,.8) 100%);
+  background: var(--world-bg);
+  color: var(--world-ink)
 }
-.app :global(.vns-strip) {
-  border: 1px solid #dfe3de;
-  border-radius: 14px;
-  overflow: hidden
-}
-.app :global(.vns-title) {
-  color: #242624
-}
-.app :global(.vns-topbar) {
-  border-bottom: 1px solid #dfe3de
-}
-.app :global(.vns-strip-info) {
-  background: #ffffffed;
-  padding: 12px
-}
-.app :global(.vns-strip-name) {
-  color: #242624;
-  font-size: 19px;
-  text-shadow: none
-}
-.app :global(.vns-strip-sub) {
-  color: #6c716d
-}
-.app :global(.vns-enter) {
-  background: #fff;
-  color: #242624
-}
+.app :global(.vns-title) { color: var(--world-ink); }
+.app :global(.vns-topbar) { border-bottom: 1px solid var(--world-line); }
+.app :global(.vns-strip .vns-strip-name) { color: #f5f5f2; }
+.app :global(.vns-strip-sub) { color: #e1e5df; }
 .app :global(.vn-shell) {
-  --vn-bg: #fafaf8;
-  --vn-text: #242624;
-  --vn-text-dim: #6c716d;
-  --vn-accent: #51685b;
-  --vn-border: #dfe3de;
-  background: #fafaf8
+  --vn-bg: var(--world-bg);
+  --vn-text: var(--world-ink);
+  --vn-text-dim: var(--world-muted);
+  --vn-accent: var(--world-accent);
+  --vn-border: var(--world-line);
+  background: var(--world-bg)
 }
 .app :global(.vn-atmosphere) {
   background: none;
@@ -1028,38 +1025,38 @@
   color: #59635c
 }
 .app :global(.vn-topbar-btn),.app :global(.vn-ctrl-btn) {
-  background: #ffffffed;
-  color: #354038;
-  border: 1px solid #dfe3de;
+  background: var(--world-overlay);
+  color: var(--world-ink);
+  border: 1px solid var(--world-line);
   box-shadow: 0 2px 7px #0001
 }
 .app :global(.vn-input) {
-  background: #ffffffed;
-  color: #242624;
-  border: 1px solid #dfe3de
+  background: var(--world-overlay);
+  color: var(--world-ink);
+  border: 1px solid var(--world-line)
 }
 .app :global(.vn-round-panel),.app :global(.vn-history-panel),.app :global(.vn-beats-panel) {
-  background: #fafaf8;
-  color: #242624
+  background: var(--world-bg);
+  color: var(--world-ink)
 }
 .app :global(.vn-round-bubble) {
-  background: #edf1ec;
-  color: #242624
+  background: var(--world-soft);
+  color: var(--world-ink)
 }
 .app :global(.vn-round-narration) {
-  color: #6c716d
+  color: var(--world-muted)
 }
 .app :global(.vn-beat-item) {
-  background: #fff;
-  border-color: #dfe3de
+  background: var(--world-surface);
+  border-color: var(--world-line)
 }
 .app :global(.vn-option-btn) {
-  background: #fff;
-  color: #242624;
-  border-color: #dfe3de
+  background: var(--world-surface);
+  color: var(--world-ink);
+  border-color: var(--world-line)
 }
 .app :global(.vn-status-float) {
-  color: #242624
+  color: var(--world-ink)
 }
 .app :global(.vn-controls) {
   bottom: max(16px,env(safe-area-inset-bottom));
@@ -1118,7 +1115,7 @@
   left: 16px;
   bottom: max(18px,env(safe-area-inset-bottom));
   z-index: 6;
-  background: #ffffffed!important;
+  background: var(--world-overlay)!important;
   border: 1px solid var(--world-line)!important;
   border-radius: 50%!important;
   min-width: 44px!important;
@@ -1135,7 +1132,7 @@
   z-index: 8
 }
 .meetingTools>button {
-  background: #ffffffed;
+  background: var(--world-overlay);
   border: 1px solid var(--world-line);
   border-radius: 50%;
   width: 44px;
@@ -1148,7 +1145,7 @@
   right: 0;
   bottom: 56px;
   min-width: 176px;
-  background: #fffffff8;
+  background: var(--world-overlay);
   border: 1px solid var(--world-line);
   border-radius: 14px;
   padding: 5px;
@@ -1287,22 +1284,22 @@
   display: none
 }
 .chapterOverlay :global(.vnc-shell) {
-  background: #fafaf8;
-  --vn-bg: #fafaf8;
-  --vn-text: #242624;
-  --vn-text-dim: #6c716d;
-  --vn-accent: #51685b;
-  --vn-border: #dfe3de;
-  color: #242624
+  background: var(--world-bg);
+  --vn-bg: var(--world-bg);
+  --vn-text: var(--world-ink);
+  --vn-text-dim: var(--world-muted);
+  --vn-accent: var(--world-accent);
+  --vn-border: var(--world-line);
+  color: var(--world-ink)
 }
 .app :global(.vn-tool-panel) {
-  background: #fafaf8;
-  color: #242624;
-  --vn-text: #242624;
-  --vn-bg: #fafaf8;
-  --vn-text-dim: #6c716d;
-  --vn-border: #dfe3de;
-  --vn-accent: #51685b
+  background: var(--world-bg);
+  color: var(--world-ink);
+  --vn-text: var(--world-ink);
+  --vn-bg: var(--world-bg);
+  --vn-text-dim: var(--world-muted);
+  --vn-border: var(--world-line);
+  --vn-accent: var(--world-accent)
 }
 .mapHeading {
   top: 20px;
@@ -1361,9 +1358,6 @@
   color: #f1f3ee;
   border-color: #505856
 }
-.app :global(.vns-strip) {
-  transition: transform 180ms ease,opacity 180ms ease
-}
 
 /* Keep the drawer's scroll limit and the dialogue's actual bottom clearance in sync. */
 .app :global(.vn-dialogue){--vn-dialogue-clearance:180px;bottom:calc(env(safe-area-inset-bottom,0px) + var(--vn-dialogue-clearance))}
@@ -1371,45 +1365,8 @@
 /* Match the host phone's status-bar inset, including Android and frameless mode. */
 .header { padding-top: calc(var(--page-header-safe-top, env(safe-area-inset-top, 0px)) + 8px); }
 
-/* Names sit outside each image: taller cards below, shorter cards above. */
-.app :global(.vns-strip[data-name-position]) {
-  overflow: visible;
-  border: 0!important;
-  box-shadow: none;
+
+@media (prefers-reduced-motion: reduce) {
+  .app :global(.vns-strip), .app :global(.vns-strip-bg) { transition: none; }
+  .app :global(.vns-enter) { animation: none; }
 }
-.app :global(.vns-strip[data-name-position]::after) { display: none; }
-.app :global(.vns-strip[data-name-position] .vns-strip-bg) {
-  overflow: hidden;
-  border-radius: inherit;
-  border: 1px solid var(--world-line);
-  filter: brightness(.94) saturate(.94);
-}
-.app :global(.vns-strip[data-active=true] .vns-strip-bg) { filter: none; }
-.app :global(.vns-strip[data-name-position] .vns-strip-info) {
-  top: calc(100% + 12px);
-  bottom: auto;
-  left: 0;
-  right: 0;
-  padding: 0;
-  background: transparent;
-  writing-mode: horizontal-tb;
-  transform: none;
-  align-items: flex-start;
-  gap: 4px;
-}
-.app :global(.vns-strip[data-name-position=top] .vns-strip-info) {
-  top: auto;
-  bottom: calc(100% + 12px);
-}
-.app :global(.vns-strip[data-name-position] .vns-strip-info .vns-strip-name) {
-  color: var(--world-ink);
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: .02em;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  text-shadow: none;
-}
-.app :global(.vns-strip[data-name-position] .vns-strip-sub) { color: var(--world-muted); letter-spacing: 0; }
-.app :global(.vns-strip[data-name-position] .vns-enter) { bottom: 18px; animation: none; }
-.app :global(.vns-strip[data-name-position=bottom]) { height: 66%; }

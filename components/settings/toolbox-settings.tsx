@@ -24,6 +24,7 @@ import { loadCustomAppChatTools, type RegisteredCustomAppExtension } from "@/lib
 import type { CustomAppToolDefinition } from "@/lib/custom-app-types";
 import { downloadFile } from "@/lib/download-utils";
 import {
+    REVERSE_PHONE_CAPABILITY_ID,
     CALENDAR_MANAGEMENT_CAPABILITY_ID,
     AGENT_COMPUTER_CAPABILITY_ID,
     LOCAL_DATA_LIBRARY_CAPABILITY_ID,
@@ -36,6 +37,7 @@ import {
 import { discoverMcpTools, startMcpOAuth } from "@/lib/tool-executor";
 import { getMaxToolRounds, loadChatAppSettings, saveChatAppSettings } from "@/lib/chat-storage";
 import { SettingsContext } from "@/components/phone-settings-app";
+import { ReversePhonePanel } from "@/components/checkphone/reverse-phone-panels";
 import { Toggle, Input, Textarea, Select } from "@/components/ui/form";
 import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
 
@@ -1700,6 +1702,7 @@ export function ToolboxSettings() {
                                     <option value="auto">自动执行</option>
                                 </Select>
                             </div>
+                            {capability.id === REVERSE_PHONE_CAPABILITY_ID && <ReversePhonePanel mode="settings" />}
                             <div className="ui-group-card">
                                 <span className="menu-label">建议</span>
                                 <span className="menu-desc !mt-0">

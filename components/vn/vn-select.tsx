@@ -475,18 +475,17 @@ export function VnSelect({ onSettings, characterIds, renderImage, onClose, onSel
         <div className="vns-empty">请先创建角色</div>
       ) : (
         <div className="vns-strips" ref={scrollRef}>
-          {characters.map((char, index) => (
+          {characters.map((char) => (
             <div
               key={char.id}
               className="vns-strip"
-              data-name-position={activeId === char.id || (index + 1) % 3 === 0 ? "bottom" : "top"}
               data-active={activeId === char.id ? "true" : undefined}
               onClick={() => handleSelect(char.id)}
             >
               <div
                 className="vns-strip-bg"
                 style={{
-                  background: renderImage ? "#edf1ec" : char.avatar ? `url(${char.avatar}) center/cover` : char.gradient,
+                  background: renderImage ? "var(--world-soft, #edf1ec)" : char.avatar ? `url(${char.avatar}) center/cover` : char.gradient,
                 }}
               >{renderImage?.(char.id,char.avatar)}</div>
               <div className="vns-strip-info">

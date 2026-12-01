@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlarmClock, Globe, Lightbulb, Moon, Music, Smartphone, Sun, Timer, Volume2, Zap } from "lucide-react";
 
+import { FOCUS_PERMISSION_EVENT, isFocusDeviceLockEnabled, setFocusDeviceLockEnabled } from "@/lib/focus-permissions";
 import { Toggle } from "@/components/ui/form";
 import {
   DEVICE_ACTION_DESC,
@@ -43,11 +44,15 @@ const ACTION_ICONS: Record<string, typeof Lightbulb> = {
 };
 
 export function DeviceActionSettings({ onNotice }: { onNotice?: (msg: string) => void }) {
+  const [focusLock, setFocusLock] = useState(isFocusDeviceLockEnabled);
+  const [focusBusy, setFocusBusy] = useState(false);
+  const [focusError, setFocusError] = useState("");
   const [config, setConfig] = useState<DeviceActionConfig>(() => loadDeviceActionConfig());
   const [caps, setCaps] = useState(() => readDeviceActionCapabilities());
   const [grants, setGrants] = useState(() => readGrantStatus());
 
   const refresh = useCallback(() => {
+    setFocusLock(isFocusDeviceLockEnabled());
     setConfig(loadDeviceActionConfig());
     setCaps(readDeviceActionCapabilities());
     setGrants(readGrantStatus());
@@ -59,10 +64,12 @@ export function DeviceActionSettings({ onNotice }: { onNotice?: (msg: string) =>
     refresh();
     const onChange = () => refresh();
     window.addEventListener("device-action-config-changed", onChange);
+    window.addEventListener(FOCUS_PERMISSION_EVENT, onChange);
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.removeEventListener("device-action-config-changed", onChange);
+      window.removeEventListener(FOCUS_PERMISSION_EVENT, onChange);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh]);
@@ -145,6 +152,23 @@ export function DeviceActionSettings({ onNotice }: { onNotice?: (msg: string) =>
               }} />
             </div>
           </div>
+        </div>
+
+        <div>
+          <div className="settings-menu-section-title">专注权限</div>
+          <div className="menu-group" style={{ marginTop: 10 }}>
+            <div className="menu-item" style={{ cursor: "default" }}>
+              <div className="menu-label-group">
+                <span className="menu-label">允许专注锁应用</span>
+                <span className="menu-desc">全局权限，默认关闭。允许专注陪伴请求原生锁应用与勿扰；关闭时会停止当前锁应用。网页与旧版 APK 不支持的能力会显示不可用。</span>
+              </div>
+              <Toggle label="允许专注锁应用" checked={focusLock} disabled={focusBusy} onChange={enabled => {
+                setFocusBusy(true); setFocusError("");
+                void setFocusDeviceLockEnabled(enabled).then(() => { setFocusLock(isFocusDeviceLockEnabled()); onNotice?.(enabled ? "已允许专注锁应用" : "已关闭专注锁应用"); }).catch(e => setFocusError(e instanceof Error ? e.message : "保存失败，请重试。")).finally(() => setFocusBusy(false));
+              }} />
+            </div>
+          </div>
+          {focusError && <p role="alert">{focusError}</p>}
         </div>
 
         {/* 逐动作 */}

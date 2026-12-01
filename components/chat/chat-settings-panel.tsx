@@ -58,6 +58,7 @@ import CSSSchemeBar from "@/components/ui/css-scheme-picker";
 import { ConfirmDialog } from "@/components/ui/modal";
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle, Input } from "@/components/ui/form";
+import { ReversePhonePanel } from "@/components/checkphone/reverse-phone-panels";
 import { PageShell } from "@/components/ui/page-shell";
 
 // 自定义状态栏预填模板：微博主页（契约=「状态栏」章节整段正文，含【逻辑】【格式】与包裹要求）
@@ -461,6 +462,7 @@ export function ChatSettingsPanel({
     const [showScreenEffects, setShowScreenEffects] = useState(false);
     const [showSearch, setShowSearch] = useState(false);
     // TA 的电脑：翻看角色云端电脑（连接了角色电脑才显示入口）
+    const [showReverseHistory, setShowReverseHistory] = useState(false);
     const [showComputer, setShowComputer] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [submittedSearchQuery, setSubmittedSearchQuery] = useState("");
@@ -1063,6 +1065,7 @@ export function ChatSettingsPanel({
     return (
         <PageShell title="聊天信息" onBack={onClose} className="absolute inset-0 z-[100]">
             <div className="page-menu chat-info-menu">
+                {!session.isGroup && <div className="menu-group"><button className="menu-item" onClick={() => setShowReverseHistory(true)}><ChatInfoIcon icon={Search} color={CONTENT_APP_ACCENTS.chat} /><div className="menu-label-group"><span className="menu-label">反查岗操作记录</span><span className="menu-desc">查看这个角色的反应与实际操作</span></div><div className="menu-right"><ChevronRight size={16}/></div></button></div>}
                 {/* Basic Info & Search */}
                 <div className="menu-group">
                     <button className="menu-item" onClick={() => setEditingAlias(true)}>
@@ -1999,6 +2002,8 @@ export function ChatSettingsPanel({
                 </div>
                 </div>
             )}
+
+            {showReverseHistory && !session.isGroup && <PageShell title="反查岗操作记录" onBack={() => setShowReverseHistory(false)} className="absolute inset-0 z-[110]"><ReversePhonePanel mode="history" characterId={session.contactId}/></PageShell>}
 
             {/* Sub-page: TA 的电脑 */}
             {showComputer && (

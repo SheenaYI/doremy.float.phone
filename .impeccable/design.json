@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T17:29:30.405324+00:00",
+  "title": "世界界面设计约定",
+  "extensions": {
+    "motion": [
+      {
+        "name": "character-strip-width",
+        "value": "width 400ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "保留历史原版角色选择条展开。"
+      },
+      {
+        "name": "character-strip-height",
+        "value": "height 400ms ease",
+        "purpose": "随激活状态恢复原版高度变化。"
+      },
+      {
+        "name": "character-strip-opacity",
+        "value": "opacity 300ms",
+        "purpose": "原版角色条透明度过渡。"
+      },
+      {
+        "name": "page-reveal",
+        "value": "260ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "既有页面导航；遵守减少动态效果偏好。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "世界按钮",
+      "kind": "button",
+      "refersTo": "world-button",
+      "description": "沿用世界透明操作按钮。",
+      "html": "<button class=\"ds-world-button\">返回世界</button>",
+      "css": ".ds-world-button{min-width:44px;min-height:44px;padding:8px 12px;border:0;border-radius:12px;background:transparent;color:var(--world-ink,#242624);font:14px system-ui;cursor:pointer}.ds-world-button:hover,.ds-world-button:active{background:var(--world-soft,#edf1ec)}.ds-world-button:focus-visible{outline:2px solid var(--world-accent,#51685b);outline-offset:3px}"
+    },
+    {
+      "name": "世界输入框",
+      "kind": "input",
+      "refersTo": "world-field-light",
+      "description": "亮暗主题共用语义颜色与焦点。",
+      "html": "<input class=\"ds-world-field\" aria-label=\"名称\" placeholder=\"输入名称\">",
+      "css": ".ds-world-field{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--world-line,#dfe3de);border-radius:10px;background:var(--world-surface,#fff);color:var(--world-ink,#242624);font:14px system-ui}.ds-world-field::placeholder{color:var(--world-muted,#6c716d)}.ds-world-field:focus-visible{outline:2px solid var(--world-accent,#51685b);outline-offset:3px}"
+    },
+    {
+      "name": "世界页面栏",
+      "kind": "nav",
+      "description": "保留返回操作、紧凑标题与底部分隔。",
+      "html": "<nav class=\"ds-world-header\" aria-label=\"世界页面\"><button aria-label=\"返回\">←</button><h1>世界设置</h1></nav>",
+      "css": ".ds-world-header{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:8px;min-height:68px;padding:12px 16px 8px;border-bottom:1px solid var(--world-line,#dfe3de);background:var(--world-bg,#fafaf8);color:var(--world-ink,#242624)}.ds-world-header h1{font:600 17px/1.4 system-ui;margin:0}.ds-world-header button{min-width:44px;min-height:44px;border:0;border-radius:12px;background:transparent;color:inherit;cursor:pointer}.ds-world-header button:hover,.ds-world-header button:active{background:var(--world-soft,#edf1ec)}.ds-world-header button:focus-visible{outline:2px solid var(--world-accent,#51685b);outline-offset:3px}"
+    },
+    {
+      "name": "世界提示",
+      "kind": "card",
+      "description": "既有细边框提示容器。",
+      "html": "<div class=\"ds-world-notice\">设置已保存。</div>",
+      "css": ".ds-world-notice{padding:12px 14px;margin:12px 0;border:1px solid var(--world-line,#dfe3de);border-radius:10px;background:var(--world-surface,#fff);color:var(--world-ink,#242624);font:13px/1.7 system-ui;overflow-wrap:anywhere}"
+    },
+    {
+      "name": "原版角色选择条",
+      "kind": "custom",
+      "refersTo": "character-strip",
+      "description": "直角图片条；预览用渐变替代用户图片，焦点与悬停展示原版展开尺寸。",
+      "html": "<div class=\"ds-vn-preview\"><button class=\"ds-vn-strip\"><span class=\"ds-vn-info\"><span class=\"ds-vn-name\">角色姓名</span><span class=\"ds-vn-sub\">角色简介</span></span></button></div>",
+      "css": ".ds-vn-preview{height:320px;display:flex;align-items:center}.ds-vn-strip{position:relative;flex:0 0 auto;width:72px;height:55%;overflow:hidden;border:1px solid var(--world-line,#dfe3de);border-radius:0;background:linear-gradient(180deg,#51685b,#171c19);cursor:pointer;transition:width .4s cubic-bezier(.4,0,.2,1),height .4s ease,opacity .3s}.ds-vn-strip:hover,.ds-vn-strip:focus-visible{width:min(220px,50vw);height:62%}.ds-vn-strip:focus-visible{outline:2px solid var(--world-accent,#51685b);outline-offset:3px}.ds-vn-strip:active{opacity:.9}.ds-vn-info{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);writing-mode:vertical-rl}.ds-vn-name{font:600 14px system-ui;letter-spacing:.1em;color:rgba(255,255,255,.6)}.ds-vn-sub{display:none;color:rgba(255,255,255,.45);font:11px system-ui;letter-spacing:.08em}.ds-vn-strip:hover .ds-vn-info,.ds-vn-strip:focus-visible .ds-vn-info{top:auto;bottom:0;left:0;right:0;transform:none;writing-mode:horizontal-tb;padding:16px;text-align:left}.ds-vn-strip:hover .ds-vn-name,.ds-vn-strip:focus-visible .ds-vn-name{font-size:16px;color:rgba(255,255,255,.9)}.ds-vn-strip:hover .ds-vn-sub,.ds-vn-strip:focus-visible .ds-vn-sub{display:block;margin-top:4px}@media(prefers-reduced-motion:reduce){.ds-vn-strip{transition:none}}"
+    }
+  ],
+  "narrative": {
+    "overview": "仅适用于 components/world 与世界模式的漫卷播放器；下文明确列出的设置及聊天入口调整是本次批准的局部约定，不改变其余应用的视觉系统。\n\n沿用现有暖灰、墨色、青灰强调的克制界面，通过分组列表、横线与留白组织信息，不增加层层卡片。世界支持持久化的全局亮色／暗色外观，见面对白和原生状态抽屉保留独立的明暗选择。\n",
+    "rules": [
+      {
+        "name": "The Independent Themes Rule",
+        "body": "世界全局外观覆盖世界页面与设置，并记住选择；剧情中的见面对白与原生状态抽屉明暗设置独立，不随全局选择被覆盖。自定义状态内容样式不覆盖。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** 使用世界语义颜色适配亮暗主题，并分别保留世界全局与见面对白的持久化外观选择。",
+      "**Do** 保留原版角色图片条尺寸、错落排列、宽高展开动画与图内浅色姓名／简介。",
+      "**Do** 沿用现有设置与聊天控件承载批准的入口调整。"
+    ],
+    "donts": [
+      "**Don't** 将世界外层固定为白色，或用世界全局主题覆盖独立对白主题。",
+      "**Don't** 将角色姓名或简介移到图片外，或将选择条改为圆角卡片。",
+      "**Don't** 用 transform／opacity 的一般转场规则移除角色选择器原有宽高动画。"
+    ]
+  }
+}

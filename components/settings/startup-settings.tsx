@@ -5,11 +5,9 @@ import { Toggle, Input } from "../ui/form";
 import { SplashAnimation } from "../splash-animation";
 import { MapleSplash } from "../maple-splash";
 import { createPhonePasscode, loadStartupSettings, LOCK_PHONE_EVENT, saveStartupSettings, verifyPhonePasscode, type StartupSettings as Settings } from "@/lib/startup-settings";
-import { isFocusDeviceLockEnabled, setFocusDeviceLockEnabled } from "@/lib/focus-permissions";
 import styles from "../startup.module.css";
 
 export function StartupSettings({ onNotice }: { onNotice: (message: string) => void }) {
-  const [focusLock, setFocusLock] = useState(isFocusDeviceLockEnabled);
   const [settings, setSettings] = useState(loadStartupSettings);
   const [preview, setPreview] = useState<Settings["splash"] | null>(null);
   const [editing, setEditing] = useState(false);
@@ -76,10 +74,6 @@ export function StartupSettings({ onNotice }: { onNotice: (message: string) => v
         </>}
         <div className="flex gap-2"><button className="ui-btn ui-btn-primary" disabled={busy || Boolean(recovery && !savedRecovery)} type="submit">{busy ? "正在保存…" : disableMode ? "关闭锁屏" : recovery ? "启用密码" : "下一步"}</button><button type="button" className="ui-btn ui-btn-outline" disabled={busy} onClick={() => { setEditing(false); setRecovery(""); pending.current = null; setError(""); }}>取消</button></div>
       </form>}
-    </section>
-    <section className={styles.section}>
-      <div className={styles.row}><h3>允许专注锁应用</h3><Toggle label="允许专注锁应用" checked={focusLock} onChange={enabled => void guard(async () => { await setFocusDeviceLockEnabled(enabled); setFocusLock(enabled); onNotice(enabled ? "已允许专注锁应用" : "已关闭专注锁应用"); })} /></div>
-      <p>全局权限，默认关闭。开启后，专注陪伴可请求原生锁应用与勿扰；关闭时会停止当前锁应用。网页与旧版 APK 不具备的原生能力会显示不可用，普通专注和跳过总结不受影响。</p>
     </section>
     {error && <div className={styles.error} role="alert">{error}</div>}
     {preview && <div className="modal-overlay"><div className="modal-sheet" style={{ height: "min(760px,92dvh)" }}><div className="modal-header"><span>开屏预览</span><button type="button" className="ui-btn ui-btn-outline" onClick={() => setPreview(null)}>关闭</button></div><div style={{ position: "relative", flex: 1, overflow: "hidden" }}>{preview === "maple" ? <MapleSplash /> : <SplashAnimation />}</div></div></div>}

@@ -288,6 +288,9 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
         onNotice(next ? "已开启后台保活" : "已关闭后台保活");
     }, [onNotice]);
 
+    const aboutItem = SETTINGS_MENU.find(i => i.id === "about")!;
+    const aboutFeaturedItem: FeaturedCardItem = { ...makeCardItem(aboutItem), desc: aboutItem.desc };
+
     const cloudItem = SETTINGS_MENU.find(i => i.id === "cloud")!;
     const cloudFeaturedItem: FeaturedCardItem = {
         id: cloudItem.id,
@@ -631,10 +634,11 @@ export function PhoneSettingsApp({ onClose, onNotice }: SettingsPageProps) {
                             </div>
                         </div>
                         <CardGrid
-                            label="启动、数据与关于"
+                            label="启动与数据"
                             labelClassName="settings-menu-section-title"
-                            items={cardsFor(["startup", "data", "about"])}
+                            items={cardsFor(["startup", "data"])}
                         />
+                        <FeaturedCard item={aboutFeaturedItem} />
                         {floatingDockSheetOpen && (
                             <div className="modal-overlay modal-overlay-bottom" data-ui="modal" onClick={() => setFloatingDockSheetOpen(false)}>
                                 <div className="modal-sheet" data-ui="modal-sheet" onClick={event => event.stopPropagation()}>
