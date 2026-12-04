@@ -6,9 +6,11 @@ import { useMusicControls } from "@/lib/music-context";
 import { loadCharacters } from "@/lib/character-storage";
 import { loadChatSessions } from "@/lib/chat-storage";
 import { getListeningRoom, sendListeningInvitation } from "@/lib/listen-together";
-import { LISTENING_LIBRARY_EVENT, createListeningPlaylist, deleteListeningPlaylist, editListeningPlaylist, listeningRanking, loadListeningPlaylists, songForListeningLibrary, type SharedListeningSong } from "@/lib/listening-library";
+import { LISTENING_LIBRARY_EVENT, createListeningPlaylist, deleteListeningPlaylist, editListeningPlaylist, listeningRanking, loadListeningHistory, loadListeningPlaylists, songForListeningLibrary, type SharedListeningSong } from "@/lib/listening-library";
 import type { MusicTrack } from "@/lib/music-storage";
-import { ListeningAvatar, ListeningPlayerPresence, useListeningPresence } from "./listening-presence";
+import { ListeningAvatar, useListeningPresence } from "./listening-presence";
+import { ListeningNoteReplay } from "./listening-note-panel";
+import { ListeningDeck } from "./listening-deck";
 import ListeningAlbumShelf from "./listening-album-shelf";
 import styles from "./listening-library.module.css";
 
@@ -33,10 +35,13 @@ export default function ListeningLibrary({ tracks }: { tracks: MusicTrack[] }) {
     const characters = useMemo(() => loadCharacters(), [revision]);
     const sessions = useMemo(() => loadChatSessions().filter(s => !s.isSpectator), [revision]);
     const label = (id: string) => { const s = sessions.find(s => s.id === id); return s?.isGroup ? s.groupName || "群聊" : s?.alias || characters.find(c => c.id === s?.contactId)?.name || "选择聊天"; };
-    const selectedId = scope || sessions[0]?.id || "";
+    const selectedId = sessions.find(item => item.id === scope)?.id || presence.room?.sessionId || sessions[0]?.id || "";
     const session = sessions.find(s => s.id === selectedId);
+    const contact = characters.find(character => character.id === session?.contactId);
+    const noteSession = sessions.find(item => item.id === presence.room?.sessionId) || session;
     const playlists = useMemo(() => loadListeningPlaylists().filter(p => session && p.sessionId === selectedId), [revision, selectedId]);
     const album = playlists.find(p => p.id === albumId);
+    const recentHistory = useMemo(() => loadListeningHistory(selectedId).slice(0, 8), [revision, selectedId]);
     const ranking = useMemo(() => listeningRanking().filter(r => characters.some(c => c.id === r.characterId)), [revision, characters]);
     const selectable = useMemo(() => {
         const map = new Map([...tracks, ...player.queue, ...searchResults].map(t => [t.id, t]));
@@ -79,14 +84,10 @@ export default function ListeningLibrary({ tracks }: { tracks: MusicTrack[] }) {
     };
     return <section className={styles.page} aria-label="一起听空间">
         {!album && <>
-            <div className={styles.hero}>
-                <Headphones size={23} strokeWidth={1.3} aria-hidden="true" />
-                <h2>一起，听见此刻</h2><p>把喜欢的歌，留在你们的共同歌单里。</p>
-                {presence.room && <div className={styles.pair}><span><ListeningAvatar src={presence.userAvatar} name={presence.userName}/></span><span><ListeningAvatar src={presence.avatar} name={presence.name}/></span></div>}
-                {presence.room && <ListeningPlayerPresence />}
-            </div>
+            <ListeningDeck presence={presence} companion={session ? { name: label(selectedId), avatar: contact?.avatar } : undefined}
+                noteSession={noteSession?.id || ""} noteLabel={noteSession ? label(noteSession.id) : ""}/>
             <label className={styles.scope}>选择聊天<select value={session ? selectedId : ""} onChange={e => setScope(e.target.value)}><option value="" disabled>选择聊天</option>{sessions.map(s => <option key={s.id} value={s.id}>{label(s.id)}{s.isGroup ? " · 群聊" : ""}</option>)}</select></label>
-            <button className={styles.invite} disabled={!session || !!presence.room} onClick={invite}><Headphones size={17}/>{presence.room ? "一起听进行中 · 点上方查看成员" : "邀请一起听"}</button>
+            {!presence.room && <button className={styles.invite} disabled={!session} onClick={invite}><Headphones size={17}/>邀请一起听</button>}
             <nav className={styles.tabs} aria-label="一起听内容"><button aria-pressed={tab === "library"} onClick={() => setTab("library")}>共同歌单</button><button aria-pressed={tab === "rank"} onClick={() => setTab("rank")}>陪伴时光</button></nav>
         </>}
         {album ? <>
@@ -115,7 +116,19 @@ export default function ListeningLibrary({ tracks }: { tracks: MusicTrack[] }) {
             {!ranking.length && <p className={styles.empty}>还没有一起听的时光。下一首歌，邀请喜欢的人一起听。</p>}
             <ol className={styles.ranking}>{ranking.slice(0, limit).map(r => { const c = characters.find(c => c.id === r.characterId)!; return <li key={c.id}><span className={styles.rank}>{r.rank}</span><span className={styles.avatar}><ListeningAvatar src={c.avatar} name={c.name}/></span><strong>{c.name}</strong><span className={styles.time}>{r.milliseconds < 60000 ? "不足1分钟" : `${Math.floor(r.milliseconds / 60000)} 分钟`}</span></li>; })}</ol>
             {ranking.length > limit && <button onClick={() => setLimit(n => n + PAGE_SIZE)}>显示更多成员</button>}
+            {recentHistory.length > 0 && <section aria-label="这个聊天的共听记录">
+                <div className={styles.sectionHead}><h3>这个聊天的共听记录</h3></div>
+                <ul className={styles.sessionHistory}>{recentHistory.map(entry => {
+                    const date = new Date(entry.endedAt), seconds = Math.floor((entry.milliseconds || 0) / 1000);
+                    const time = seconds < 60 ? `${Math.max(1, seconds)} 秒` : `${Math.floor(seconds / 60)} 分钟`;
+                    return <li key={entry.roomId}>
+                        <time dateTime={date.toISOString()}>{date.toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" })}</time>
+                        <span>{entry.milliseconds && entry.milliseconds > 0 ? `实际播放 ${time}` : "已留存共听记录"}</span>
+                    </li>;
+                })}</ul>
+            </section>}
         </>}
+        {noteSession && <ListeningNoteReplay sessionId={noteSession.id}/>}
         {notice && <p className={styles.notice} role="status">{notice}</p>}
     </section>;
 }

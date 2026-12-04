@@ -294,6 +294,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "music-lyric-follow-delay-v1",
           "listening-stats-v1",
           "listening-playlists-v1",
+          "listening-local-notes-v1",
           "music-recommend-daily",
           "music-recommend-fm",
           "music-recommend-playlists",

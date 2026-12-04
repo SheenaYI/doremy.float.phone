@@ -257,7 +257,7 @@ export function ListeningPlanets({ presence, playing }: { presence: ReturnType<t
  * 面板内容刻意做得简单（两个人是谁、对方状态、结束按钮）：
  * 一起听只有两个参与者，做重了反而看不出重点。
  */
-export function ListeningPlayerPresence() {
+export function ListeningPlayerPresence({ compact = false }: { compact?: boolean } = {}) {
     const presence = useListeningPresence();
     const player = useMusicControlsOptional();
     const [open, setOpen] = useState(false);
@@ -272,11 +272,11 @@ export function ListeningPlayerPresence() {
     return (
         <>
             <button className="listening-player-presence" onClick={() => setOpen(true)} aria-label={`${label}，查看成员`}>
-                <span className="listening-avatar-pair">
+                {!compact && <span className="listening-avatar-pair">
                     <span><ListeningAvatar src={presence.userAvatar} name={presence.userName} /></span>
                     <span><ListeningAvatar src={presence.avatar} name={presence.name} /></span>
-                </span>
-                <span>{label}</span>
+                </span>}
+                <span>{compact ? "查看成员" : label}</span>
             </button>
             {open && (
                 <div

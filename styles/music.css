@@ -3072,6 +3072,16 @@
     min-height: 0;
 }
 
+.mp-vinyl-button {
+    align-self: center;
+    flex: none;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
 .mp-cover-area {
     display: flex;
     flex-direction: column;

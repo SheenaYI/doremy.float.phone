@@ -45,8 +45,8 @@ export type MusicActions = {
     closeFullPlayer: () => void;
 };
 
-type MusicContextValue = MusicState & MusicActions;
-export type MusicControlsValue = Omit<MusicContextValue, "currentTime">;
+type MusicContextValue = MusicState & MusicActions & { progressEpoch: number };
+export type MusicControlsValue = Omit<MusicContextValue, "currentTime" | "progressEpoch">;
 
 const MusicContext = createContext<MusicContextValue | null>(null);
 const MusicControlsContext = createContext<MusicControlsValue | null>(null);
@@ -300,6 +300,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
             ? audio!.duration
             : duration;
         const clamped = Math.max(0, Math.min(time, maxDuration > 0 ? maxDuration : time));
+        progressEpochRef.current += 1;
         setCurrentTime(clamped);
         if (audio) audio.currentTime = clamped;
     }, [duration]);
@@ -472,10 +473,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         setQueue, removeFromQueue, setVolume, stop, dismissFloat, openFullPlayer, closeFullPlayer,
     ]);
 
+    const progressEpoch = progressEpochRef.current;
     const value = useMemo<MusicContextValue>(() => ({
         ...controlsValue,
         currentTime,
-    }), [controlsValue, currentTime]);
+        progressEpoch,
+    }), [controlsValue, currentTime, progressEpoch]);
 
     return (
         <MusicControlsContext.Provider value={controlsValue}>

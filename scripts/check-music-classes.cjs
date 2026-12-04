@@ -15,6 +15,7 @@ const assert = require("node:assert/strict");
 const TSX_FILES = [
     "components/music/music-float.tsx",
     "components/music/music-player.tsx",
+    "components/music/music-vinyl.tsx",
     "components/music/listening-presence.tsx",
     "components/chat/listening-invite-card.tsx",
     "components/music/lyric-share-card.tsx",

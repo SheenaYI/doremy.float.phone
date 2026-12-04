@@ -122,7 +122,7 @@ function matchesKey(key: string, source: {
     excludeKeys?: string[];
     excludePrefixes?: string[];
 }): boolean {
-    if (key.startsWith("memo-archive-") || key.startsWith("ai_phone_menstrual_") || key === "ai_phone_living_v1") return false;
+    if (key.startsWith("memo-archive-") || key.startsWith("ai_phone_menstrual_") || key === "ai_phone_living_v1" || key === "listening-local-notes-v1") return false;
     if (source.excludeKeys?.includes(key)) return false;
     if (source.excludePrefixes?.some(prefix => key.startsWith(prefix))) return false;
     if (source.includeAll) return true;

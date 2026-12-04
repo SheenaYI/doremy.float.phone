@@ -19,6 +19,8 @@ import {
 import MusicCommentsPage from "./music-comments";
 import MusicArtistPage from "./music-artist";
 import { ListeningPlayerPresence } from "./listening-presence";
+import { PlayerListeningNoteReplay } from "./listening-note-panel";
+import { MusicVinyl } from "./music-vinyl";
 import { MusicMarquee } from "@/components/widgets/music-marquee";
 import { loadMusicBg, playerBgStyle, MUSIC_BG_EVENT, type MusicBgConfig } from "@/lib/music-bg";
 import { createMusicListeningContext, lyricTimestamp, type MusicListeningContext, type TimedLyric } from "@/lib/music-listening";
@@ -680,32 +682,9 @@ export default function MusicPlayer() {
                         )}
                     </div>
                 ) : playerStyle === "vinyl" ? (
-                    <div className="music-player-vinyl-area" onClick={() => setView("lyrics")}>
-                        <div className="music-player-vinyl-glow" />
-                        <div className="music-player-vinyl" {...(player.isPlaying ? { "data-spinning": "" } : {})}>
-                            <div className="music-player-vinyl-groove music-player-vinyl-groove-1" />
-                            <div className="music-player-vinyl-groove music-player-vinyl-groove-2" />
-                            <div className="music-player-vinyl-groove music-player-vinyl-groove-3" />
-                            <div className="music-player-vinyl-center">
-                                {track.coverUrl ? (
-                                    <img src={track.coverUrl} alt="" className="music-player-vinyl-cover" />
-                                ) : (
-                                    <div className="music-player-vinyl-cover-placeholder">
-                                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1">
-                                            <path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" />
-                                        </svg>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="music-player-vinyl-dot" />
-                        </div>
-                        <div className="music-player-tonearm" {...(player.isPlaying ? { "data-playing": "" } : {})}>
-                            <div className="music-player-tonearm-pivot" />
-                            <div className="music-player-tonearm-arm" />
-                            <div className="music-player-tonearm-joint" />
-                            <div className="music-player-tonearm-head" />
-                        </div>
-                    </div>
+                    <button className="mp-vinyl-button" type="button" aria-label="从唱片打开歌词" onClick={() => setView("lyrics")}>
+                        <MusicVinyl coverUrl={track.coverUrl} playing={player.isPlaying} />
+                    </button>
                 ) : (
                     <div className="mp-cover-area" onClick={() => setView("lyrics")}>
                         <div className="mp-cover" {...(player.isPlaying ? {} : { "data-paused": "" })}>
@@ -722,6 +701,7 @@ export default function MusicPlayer() {
                         {activeLyricText && <div className="mp-lyric-peek">「{activeLyricText}」</div>}
                     </div>
                 )}
+                <PlayerListeningNoteReplay />
             </div>
 
             <div className="mp-view-tools">

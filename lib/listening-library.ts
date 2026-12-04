@@ -8,7 +8,7 @@ const STATS = "listening-stats-v1", PLAYLISTS = "listening-playlists-v1";
 registerKvMigration(STATS); registerKvMigration(PLAYLISTS);
 export type SharedListeningSong = { id: string; title: string; artist: string; source: "local" | "netease"; coverUrl?: string; addedBy: string; addedAt: number };
 export type SharedListeningPlaylist = { id: string; sessionId: string; name: string; songs: SharedListeningSong[]; updatedBy: string; updatedAt: number };
-type History = { roomId: string; sessionId: string; characterIds: string[]; endedAt: number };
+type History = { roomId: string; sessionId: string; characterIds: string[]; endedAt: number; milliseconds?: number };
 type Stats = { totals: Record<string, number>; history: History[] };
 let cachedStatsRaw: string | null = null, cachedStats: Stats = { totals: {}, history: [] };
 let cachedPlaylistsRaw: string | null = null, cachedPlaylists: SharedListeningPlaylist[] = [];
@@ -30,7 +30,7 @@ function stats(): Stats {
             if (value?.totals && typeof value.totals === "object") {
                 for (const [id, ms] of Object.entries(value.totals)) if (typeof ms === "number" && Number.isFinite(ms) && ms > 0) cachedStats.totals[id] = ms;
             }
-            if (Array.isArray(value?.history)) cachedStats.history = value.history.filter((h: History) => h && typeof h.roomId === "string" && Array.isArray(h.characterIds)).slice(-200);
+            if (Array.isArray(value?.history)) cachedStats.history = value.history.filter((h: History) => h && typeof h.roomId === "string" && typeof h.sessionId === "string" && Number.isFinite(new Date(h.endedAt).getTime()) && Array.isArray(h.characterIds)).slice(-200);
         } catch { /* Invalid data never becomes an unbounded counter. */ }
     }
     return cachedStats;
@@ -65,10 +65,19 @@ export function addListeningTime(ids: string[], milliseconds: number) {
     for (const id of new Set(ids)) if (id) pending.set(id, (pending.get(id) || 0) + milliseconds);
     if (!flushTimer && pending.size) flushTimer = setTimeout(flushListeningTime, 30000);
 }
-export function finishListeningHistory(roomId: string, sessionId: string, characterIds: string[]) {
-    flushListeningTime(); if (!isKvHydrated() || !characterIds.length) return;
+export function loadListeningHistory(sessionId: string): History[] {
+    if (!loadChatSessions().some(session => session.id === sessionId && !session.isSpectator)) return [];
+    return stats().history.filter(entry => entry.sessionId === sessionId).slice().reverse();
+}
+
+export function finishListeningHistory(roomId: string, sessionId: string, characterIds: string[], milliseconds?: number) {
+    flushListeningTime();
+    if (!isKvHydrated() || !characterIds.length) return;
     const data = stats();
-    if (!data.history.some(h => h.roomId === roomId)) kvSet(STATS, JSON.stringify({ ...data, history: [...data.history, { roomId, sessionId, characterIds: [...new Set(characterIds)], endedAt: Date.now() }].slice(-200) }));
+    if (data.history.some(entry => entry.roomId === roomId)) return;
+    const entry = { roomId, sessionId, characterIds: [...new Set(characterIds)], endedAt: Date.now(), milliseconds };
+    kvSet(STATS, JSON.stringify({ ...data, history: [...data.history, entry].slice(-200) }));
+    emit();
 }
 export function createListeningPlaylist(sessionId: string, name: string, actorId = "self") {
     writable(); sessionAccess(sessionId); const data = loadListeningPlaylists();

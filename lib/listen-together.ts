@@ -38,6 +38,7 @@ function emit() { listeners.forEach(listener => listener()); }
 let accountingTimer: ReturnType<typeof setInterval> | undefined;
 let previousSample: ListeningSample | null = null;
 const heardMembers = new Set<string>();
+let roomListenedMs = 0;
 function joinedIds(current: ListeningRoom): string[] {
     if (current.status !== "joined" || current.userJoined === false) return [];
     return current.isGroup ? (current.members || []).filter(m => m.status === "joined").map(m => m.characterId) : [current.characterId];
@@ -49,6 +50,7 @@ export function settleListeningTime() {
     const delta = listeningDelta(previousSample, next);
     if (delta && previousSample) {
         const ids = next.members.filter(id => previousSample!.members.includes(id));
+        if (ids.length) roomListenedMs += delta;
         addListeningTime(ids, delta); ids.forEach(id => heardMembers.add(id));
     }
     previousSample = next;
@@ -72,7 +74,13 @@ function stopAccounting() {
     }
     flushListeningTime();
 }
-function endRoom(current: ListeningRoom) { settleListeningTime(); stopAccounting(); finishListeningHistory(current.id, current.sessionId, [...heardMembers]); heardMembers.clear(); }
+function endRoom(current: ListeningRoom) {
+    settleListeningTime();
+    stopAccounting();
+    finishListeningHistory(current.id, current.sessionId, [...heardMembers], roomListenedMs);
+    heardMembers.clear();
+    roomListenedMs = 0;
+}
 export function reconcileListeningMembers() {
     if (!room) return;
     const session = getChatSessionSnapshot(room!.sessionId);

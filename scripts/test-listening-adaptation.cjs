@@ -7,8 +7,8 @@ let now=100000, uid=0, checks=0;
 const intervals=new Map(), timeouts=new Map();let timerId=0;
 const events=new EventTarget(), doc=new EventTarget();doc.hidden=false;
 class CE extends Event { constructor(name,options){super(name);this.detail=options?.detail;} }
-const clock={now:()=>now};
-function load(file,deps={}){const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{module,exports:module.exports,require:id=>{if(!(id in deps))throw Error('Unexpected dependency '+id);return deps[id];},window:events,document:doc,CustomEvent:CE,Event,Date:clock,console,crypto:{randomUUID:()=>`uuid-${++uid}`},process:{env:{NODE_ENV:'production'}},setInterval:fn=>{const id=++timerId;intervals.set(id,fn);return id;},clearInterval:id=>intervals.delete(id),setTimeout:fn=>{const id=++timerId;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id)});return module.exports;}
+class TestDate extends Date { static now() { return now; } }
+function load(file,deps={}){const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{module,exports:module.exports,require:id=>{if(!(id in deps))throw Error('Unexpected dependency '+id);return deps[id];},window:events,document:doc,CustomEvent:CE,Event,Date:TestDate,console,crypto:{randomUUID:()=>`uuid-${++uid}`},process:{env:{NODE_ENV:'production'}},setInterval:fn=>{const id=++timerId;intervals.set(id,fn);return id;},clearInterval:id=>intervals.delete(id),setTimeout:fn=>{const id=++timerId;timeouts.set(id,fn);return id;},clearTimeout:id=>timeouts.delete(id)});return module.exports;}
 function check(name,fn){fn();console.log('PASS',name);checks++;}
 const clockModule=load('lib/listening-clock.ts');
 const sample={roomId:'room',trackId:'song',at:1000,time:1,playing:true,members:['a'],progressEpoch:0};
@@ -52,6 +52,10 @@ check('only joined members accrue actual progress; ticks emit no room updates',(
 check('small seek is excluded using playback epoch',()=>{const total=library.listeningRanking().find(r=>r.characterId==='a').milliseconds;now+=5000;audio.currentTime+=2;audio.progressEpoch++;room.settleListeningTime();assert.equal(library.listeningRanking().find(r=>r.characterId==='a').milliseconds,total);});
 check('member removal reconciles from cache and stops the only timer',()=>{sessions[0]={...sessions[0],participantIds:['b']};room.reconcileListeningMembers();assert.equal(room.getListeningRoom().members.length,1);assert.equal(intervals.size,0);});
 check('ending a room flushes progress and removes lifecycle listeners',()=>{room.exitListeningRoom('g');assert.equal(room.getListeningRoom(),null);assert.equal(intervals.size,0);assert.equal(timeouts.size,0);});
+check('completed history preserves actual playback and scopes it to the chat',()=>{
+const [entry]=library.loadListeningHistory('g');assert.equal(entry.roomId,invitation.id);assert.equal(entry.milliseconds,5000);assert.equal(library.loadListeningHistory('s').length,0);
+const reloaded=load('lib/listening-library.ts',{'./kv-db':kvModule,'./chat-storage':storage});assert.equal(reloaded.loadListeningHistory('g')[0].milliseconds,5000);
+});
 check('private listening still supports accept and exit',()=>{const invite=room.inviteListeningRoom('s','a');room.applyListeningRoomReply(`[一起听:${invite.id}:接受]`,'s');assert.equal(room.getListeningRoom().status,'joined');assert.equal(intervals.size,1);room.applyListeningRoomReply(`[一起听:${invite.id}:退出]`,'s');assert.equal(room.getListeningRoom(),null);assert.equal(intervals.size,0);});
 check('only one active room; failed cross-chat invite does not replace it',()=>{room.inviteListeningRoom('s','a');assert.throws(()=>room.inviteGroupListeningRoom('g'));assert.equal(room.getListeningRoom().sessionId,'s');room.leaveListeningRoom('s');});
 check('raw response metadata stripping has no invitation side effects',()=>{assert.equal(room.stripListeningRoomMarkers('hi[一起听邀请:雨|歌手][一起听:abc:接受]'),'hi');assert.equal(room.getListeningRoom(),null);});
