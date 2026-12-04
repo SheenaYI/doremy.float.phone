@@ -249,7 +249,7 @@ class HealthBridge(private val context: Context) {
         if (!granted) return JSONObject()
         if (cachedJson.isEmpty()) return JSONObject()
         if (System.currentTimeMillis() - cachedAt > CACHE_TTL_MS) return JSONObject()
-        return runCatching { JSONObject(cachedJson) }.getOrDefault(JSONObject())
+        return runCatching { JSONObject(cachedJson).put("syncedAt", cachedAt) }.getOrDefault(JSONObject())
     }
 
     /**

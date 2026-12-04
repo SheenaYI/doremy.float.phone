@@ -177,8 +177,13 @@ export function normalizeDesktopIconLayout(raw: unknown, folderIds?: Set<string>
   for (const pageKey of getDesktopPageKeys(candidate)) {
     normalized[pageKey] = normalizePage(candidate[pageKey], folderIds);
   }
-  if (!Object.values(normalized).some(page => page.some(icon => icon.id === 'living')) && !Object.values(loadDesktopFolders()).some(folder => folder.icons.includes('living')) && !loadDockLayout().includes('living')) {
-    normalized[getDesktopPageKey(getDesktopPageKeys(normalized).length+1)]=[{id:'living',row:5,col:1}];
+  const folderIcons = new Set(Object.values(loadDesktopFolders()).flatMap(folder => folder.icons));
+  const dock = loadDockLayout();
+  const missing = (['living', 'health'] as const).filter(id =>
+    !Object.values(normalized).some(page => page.some(icon => icon.id === id)) && !folderIcons.has(id) && !dock.includes(id));
+  if (missing.length) {
+    normalized[getDesktopPageKey(getDesktopPageKeys(normalized).length + 1)] =
+      missing.map((id, index) => ({ id, row: 5, col: index + 1 }));
   }
   return normalized;
 }

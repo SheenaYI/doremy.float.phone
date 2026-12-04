@@ -251,6 +251,7 @@ export type PerceptionStatusSnapshot = {
 
 /** 最近一觉（只回时长与起止，不含分期）。 */
 export type SleepSnapshot = {
+  syncedAt?: number;
   /** 睡了多久（分钟） */
   minutes: number;
   /** 入睡时刻（毫秒时间戳） */

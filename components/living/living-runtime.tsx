@@ -42,6 +42,42 @@ export function LivingRuntime() { const [label, setLabel] = useState(''); useEff
         }
     }
     if(d.settings.nativeWidgets?.length && Date.now()-lastNativeSync>60000){lastNativeSync=Date.now();const native=await import('@/lib/living-native-widget');native.syncLivingNativeWidgets(d);}
+    if (d.health?.settings.reminders && !d.health.settings.paused && !quiet) {
+        const { agreementProgress, healthAgreements, weekDates } = await import('@/lib/health-store');
+        const health = d.health;
+        const coach = health.settings.characterId || d.settings.characterId;
+        const dates = weekDates(day);
+        const agreements = healthAgreements(d, coach).filter(item => item.date <= day && agreementProgress(health, item, dates) < item.points);
+        const previous = health.lastReminder;
+        const interval = health.settings.supervision === 'strict' ? 1 + Math.floor((health.settings.reminderDays - 1) / 2)
+            : health.settings.supervision === 'gentle' ? Math.min(7, health.settings.reminderDays + 1) : health.settings.reminderDays;
+        if (agreements.length && time >= (d.settings.reminderTime || '18:00') && (!previous || Date.parse(day) - Date.parse(previous) >= interval * 86400000)) {
+            let due = false;
+            changeLiving(current => {
+                if (!current.health || current.health.lastReminder !== previous || !current.health.settings.reminders || current.health.settings.paused) return;
+                current.health.lastReminder = day;
+                due = true;
+            });
+            if (due) {
+                const { postLifeNotice, LIVING_REMINDER_EVENT } = await import('@/lib/living-postbox');
+                const key = 'health-agreements:' + day;
+                const title = '健康约定提醒', body = '有空时可以看看本周的健康约定。';
+                const notice = postLifeNotice(key, title, body, { kind: 'reminder', view: 'goal', key });
+                if (d.settings.inAppReminders !== false && document.visibilityState === 'visible') window.dispatchEvent(new CustomEvent(LIVING_REMINDER_EVENT, { detail: notice }));
+                if (d.settings.reminders && !sendShellNotification(title, body) && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    try { new Notification(title, { body, tag: key }); } catch {}
+                }
+            }
+        }
+    }
+    if (d.health?.settings.proactiveSince && !d.health.settings.paused && !quiet && document.visibilityState === 'visible') {
+        void import('@/lib/health-coach').then(async coach => {
+            if (!await coach.coachCheckIn(d, day, time, now.getTime())) return;
+            const { postLifeNotice } = await import('@/lib/living-postbox');
+            const key = 'health-coach:' + day + ':' + time;
+            postLifeNotice(key, '收到私教消息', '可以在运动健康中查看。', { kind: 'reminder', view: 'health', key });
+        }).catch(() => {});
+    }
     const s = d.sessions.find(s => s.status !== 'ended');
     setLabel(s ? `共度 · ${s.theme} ${Math.floor(elapsedLife(s) / 60000)}分钟` : '');
     if (!s || s.status !== 'active')

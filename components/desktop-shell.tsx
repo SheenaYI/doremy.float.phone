@@ -32,6 +32,7 @@ import { REALITY_BRIDGE_APP_EVENT_NAME, REALITY_BRIDGE_DATA_EVENT } from "@/lib/
 const DiaryApp = dynamic(() => loadAppModule("@/components/diary/diary-app", () => import("@/components/diary/diary-app")).then(m => m.DiaryApp));
 const XiaohongshuApp = dynamic(() => loadAppModule("@/components/xiaohongshu/xiaohongshu-app", () => import("@/components/xiaohongshu/xiaohongshu-app")).then(m => m.XiaohongshuApp));
 const StoryApp = dynamic(() => loadAppModule("@/components/story/story-app", () => import("@/components/story/story-app")).then(m => m.StoryApp));
+const HealthApp = dynamic(() => import("./health/health-app"));
 const LivingApp = dynamic(() => import("./living/living-app"));
 const MemoArchiveApp = dynamic(() => loadAppModule("./memo-archive-app", () => import("./memo-archive-app")).then(m => m.MemoArchiveApp));
 const ArchiveRoomApp = dynamic(() => loadAppModule("./archive-room-app", () => import("./archive-room-app")).then(m => m.ArchiveRoomApp));
@@ -1172,6 +1173,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const [desktopReady, setDesktopReady] = useState(false);
   const [glassPaintPass, setGlassPaintPass] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [healthSettingsPage, setHealthSettingsPage] = useState<"api" | "data">();
   const [activeApp, setActiveApp] = useState<DesktopIconId | null>(null);
   const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
   // 自定义 APP 桌面图标样式偏好（global = 忽略上传图标走全局效果）
@@ -4220,6 +4222,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       );
     }
 
+    if (activeApp === "health") return <HealthApp onClose={() => setActiveApp(null)} onLiving={view => { sessionStorage.setItem("float-living-launch", view); setActiveApp("living"); }} onSettings={page => { setHealthSettingsPage(page); setActiveApp("settings"); }} />;
     if (activeApp === "living") return <LivingApp onClose={() => setActiveApp(null)} onNavigate={id => setActiveApp(id)} />;
     if (activeApp === "memo") return <MemoArchiveApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "archive") return <ArchiveRoomApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
@@ -4289,7 +4292,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     if (activeApp === "settings") {
       return (
         <PhoneSettingsApp
-          onClose={() => setActiveApp(null)}
+          initialPage={healthSettingsPage}
+          onClose={() => { setActiveApp(healthSettingsPage ? "health" : null); setHealthSettingsPage(undefined); }}
           onNotice={setNotice}
         />
       );

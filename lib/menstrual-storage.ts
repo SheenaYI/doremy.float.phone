@@ -1,5 +1,5 @@
 import { formatIsoDate, parseIsoDate } from "./calendar-utils";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { isKvHydrated, kvGet, kvSet, registerKvMigration } from "./kv-db";
 
 const MENSTRUAL_CONFIG_KEY = "ai_phone_menstrual_config_v1";
 const MENSTRUAL_RECORDS_KEY = "ai_phone_menstrual_records_v1";
@@ -15,6 +15,7 @@ export type MenstrualConfig = {
   cycleLength: number;
   periodLength: number;
   currentPeriodStartDate: string | null;
+  currentPeriodDetails?: { flow: string; symptoms: string };
   periodCareEnabled: boolean;
   periodCareCharacterIds: string[];
   periodCareLeadDays: MenstrualPeriodCareLeadDays;
@@ -26,6 +27,8 @@ export type MenstrualRecord = {
   endDate: string;
   createdAt: string;
   updatedAt: string;
+  flow?: string;
+  symptoms?: string;
 };
 
 export type MenstrualDayType = "period" | "predicted_period" | "fertile" | "ovulation";
@@ -142,6 +145,7 @@ export function loadMenstrualConfig(): MenstrualConfig {
         typeof parsed.currentPeriodStartDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(parsed.currentPeriodStartDate)
           ? parsed.currentPeriodStartDate
           : null,
+      currentPeriodDetails: parsed.currentPeriodDetails,
       periodCareEnabled: parsed.periodCareEnabled === true,
       periodCareCharacterIds: normalizeCharacterIds(parsed.periodCareCharacterIds),
       periodCareLeadDays: normalizePeriodCareLeadDays(parsed.periodCareLeadDays),
@@ -157,6 +161,7 @@ export function saveMenstrualConfig(config: MenstrualConfig): MenstrualConfig {
     cycleLength: clampInt(config.cycleLength, 21, 60),
     periodLength: clampInt(config.periodLength, 2, 10),
     currentPeriodStartDate: config.currentPeriodStartDate ?? null,
+    currentPeriodDetails: config.currentPeriodStartDate ? config.currentPeriodDetails : undefined,
     periodCareEnabled: config.periodCareEnabled === true,
     periodCareCharacterIds: normalizeCharacterIds(config.periodCareCharacterIds),
     periodCareLeadDays: normalizePeriodCareLeadDays(config.periodCareLeadDays),
@@ -201,6 +206,7 @@ export function startCurrentPeriod(dateText = formatIsoDate(new Date())): Menstr
     ...current,
     enabled: true,
     currentPeriodStartDate: dateText,
+    currentPeriodDetails: undefined,
   });
 }
 
@@ -233,6 +239,7 @@ export function finishCurrentPeriod(dateText = formatIsoDate(new Date())): {
       endDate: dateText,
       createdAt: now,
       updatedAt: now,
+      ...current.currentPeriodDetails,
     },
     ...records,
   ]);
@@ -259,8 +266,40 @@ export function cancelFinishCurrentPeriod(dateText = formatIsoDate(new Date())):
     ...current,
     enabled: true,
     currentPeriodStartDate: target.startDate,
+    currentPeriodDetails: { flow: target.flow ?? "", symptoms: target.symptoms ?? "" },
   });
   return { config: nextConfig, records: nextRecords, restored: true };
+}
+
+/** Shared manual edits are immediately visible to the existing calendar and care reminders. */
+export function saveManualPeriod(input: {
+  id?: string; startDate: string; endDate: string; flow: string; symptoms: string;
+}) {
+  if (!isKvHydrated()) throw Error('本地数据仍在加载，请稍后再试');
+  const today = formatIsoDate(new Date());
+  const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && formatIsoDate(parseIsoDate(date)) === date && date <= today;
+  if (!validDate(input.startDate) || (input.endDate && (!validDate(input.endDate) || input.endDate < input.startDate))) throw Error('经期日期无效');
+  const config = loadMenstrualConfig();
+  const records = loadMenstrualRecords();
+  const active = config.currentPeriodStartDate;
+  if ((!input.endDate || input.endDate >= (active ?? '9999')) && active && input.id !== 'current') {
+    throw Error('与正在记录的经期重叠，请先编辑当前记录');
+  }
+  if (records.some(r => r.id !== input.id && r.startDate <= (input.endDate || '9999') && r.endDate >= input.startDate)) {
+    throw Error('与已有经期记录重叠，请编辑原记录');
+  }
+  const details = { flow: input.flow, symptoms: input.symptoms };
+  if (!input.endDate) {
+    if (input.id && input.id !== 'current') deleteMenstrualRecord(input.id);
+    return saveMenstrualConfig({ ...config, enabled: true, currentPeriodStartDate: input.startDate, currentPeriodDetails: details });
+  }
+  const previous = records.find(r => r.id === input.id);
+  const now = new Date().toISOString();
+  saveMenstrualRecords([...records.filter(r => r.id !== input.id), {
+    id: previous?.id ?? (input.id === 'current' ? undefined : input.id) ?? crypto.randomUUID(),
+    startDate: input.startDate, endDate: input.endDate, createdAt: previous?.createdAt ?? now, updatedAt: now, ...details,
+  }]);
+  return saveMenstrualConfig({ ...config, enabled: true, currentPeriodStartDate: input.id === 'current' ? null : active });
 }
 
 export function deleteMenstrualRecord(recordId: string): MenstrualRecord[] {

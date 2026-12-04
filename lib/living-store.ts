@@ -1,7 +1,8 @@
+import type { HealthData } from './health-types';
 import type { LivingLink } from './living-links';
 import { LIVING_MODULES, type LivingRecordKind } from './living-modules';
 import { kvGet, kvSet, registerKvMigration, isKvHydrated } from './kv-db';
-import { formatIsoDate } from './calendar-utils';
+import { formatIsoDate, getWeekDates, getWeekStartIso } from './calendar-utils';
 export const LIVING_KEY = 'ai_phone_living_v1', LIVING_EVENT = 'float-living-updated';
 registerKvMigration(LIVING_KEY);
 export type LifeKind = LivingRecordKind;
@@ -96,6 +97,7 @@ export const LIFE_CARDS = LIVING_MODULES.map(m=>m.id);
 export type LifeCard = typeof LIFE_CARDS[number];
 export type LifeData = {
     version: 1;
+    health?: HealthData;
     items: LifeItem[];
     sessions: LifeSession[];
     ledger: LifeLedger[];
@@ -187,7 +189,11 @@ export function lifeDue(i: LifeItem, date: string) { if (i.status === 'rejected'
     return i.date <= date && annualLifeDate(i.date, Number(date.slice(0,4))) === date; if (i.repeat === 'daily')
     return i.date <= date; if (i.repeat === 'weekly')
     return i.date <= date && new Date(i.date + 'T12:00:00').getDay() === new Date(date + 'T12:00:00').getDay(); return i.date === date; }
-export function lifeEvents(d: LifeData, date: string) { return [...d.items.filter(i => lifeDue(i, date) || i.checks.includes(date)).map(i => ({ id: i.id, title: i.title, kind: i.kind, predicted: false, done: i.checks.includes(date) || i.status === 'done' })), ...d.sessions.filter(s => s.end && formatIsoDate(new Date(s.end)) === date).map(s => ({ id: s.id, title: `共度 · ${s.theme}`, kind: 'together', predicted: false, done: true }))]; }
+export function lifeMedicineTaken(data: LifeData, item: LifeItem, date: string) {
+    return item.checks.includes(date) || ((!item.repeat || item.repeat === 'none') && item.status === 'done')
+        || (data.health?.records.some(record => record.kind === 'medicine' && record.itemId === item.id && record.date === date) ?? false);
+}
+export function lifeEvents(d: LifeData, date: string) { return [...d.items.filter(i => lifeDue(i, date) || i.checks.includes(date)).map(i => ({ id: i.id, title: i.title, kind: i.kind, predicted: false, done: i.kind === 'medicine' ? lifeMedicineTaken(d, i, date) : i.checks.includes(date) || i.status === 'done' })), ...d.sessions.filter(s => s.end && formatIsoDate(new Date(s.end)) === date).map(s => ({ id: s.id, title: `共度 · ${s.theme}`, kind: 'together', predicted: false, done: true }))]; }
 
 function lifeDayNumber(date:string){const [year,month,day]=date.split('-').map(Number);return Math.floor(Date.UTC(year,month-1,day)/86400000);}
 function annualLifeDate(date:string,year:number){const [,m,d]=date.split('-').map(Number),day=Math.min(d,new Date(year,m,0).getDate());return `${year}-${String(m).padStart(2,'0')}-${String(day).padStart(2,'0')}`;}
@@ -204,7 +210,18 @@ export function livingAnniversaries(data:LifeData,now=today()){
 }
 export function livingTogetherDays(since:string,now=today()){if(!/^\d{4}-\d{2}-\d{2}$/.test(since)||since>now)return null;return Math.max(0,lifeDayNumber(now)-lifeDayNumber(since))+1;}
 
-export function livingGoalProgress(d:LifeData,id:string){const descendants=new Set([id]);let changed=true;while(changed){changed=false;for(const i of d.items)if(i.parentId&&descendants.has(i.parentId)&&!descendants.has(i.id)){descendants.add(i.id);changed=true;}}const leaves=d.items.filter(i=>descendants.has(i.id)&&i.kind==='task'&&!d.items.some(child=>child.parentId===i.id&&child.kind==='task'));return leaves.length?Math.round(leaves.filter(i=>i.status==='done').length/leaves.length*100):d.items.find(i=>i.id===id)?.status==='done'?100:0;}
+export function healthAgreementProgress(data: Pick<LifeData, 'health'>, item: LifeItem, dates: string[]) {
+    const kind = item.link?.split(':')[1];
+    if (kind === 'training') return data.health?.logs.filter(log => dates.includes(log.date) && log.exercises.some(exercise => exercise.sets.some(set => set.done))).length ?? 0;
+    return new Set(data.health?.records.filter(record => record.kind === kind && dates.includes(record.date)).map(record => record.date)).size;
+}
+export function livingGoalProgress(d:LifeData,id:string){
+ const goal = d.items.find(item => item.id === id);
+ if (d.health && goal?.link?.startsWith('health-agreement:') && goal.points > 0) {
+  const days = getWeekDates(getWeekStartIso(new Date()));
+  return Math.min(100, Math.round(healthAgreementProgress(d, goal, days) * 100 / goal.points));
+ }
+ const descendants=new Set([id]);let changed=true;while(changed){changed=false;for(const i of d.items)if(i.parentId&&descendants.has(i.parentId)&&!descendants.has(i.id)){descendants.add(i.id);changed=true;}}const leaves=d.items.filter(i=>descendants.has(i.id)&&i.kind==='task'&&!d.items.some(child=>child.parentId===i.id&&child.kind==='task'));return leaves.length?Math.round(leaves.filter(i=>i.status==='done').length/leaves.length*100):d.items.find(i=>i.id===id)?.status==='done'?100:0;}
 export function assertLivingParent(d:LifeData,id:string|undefined,parentId:string|undefined){const seen=new Set(id?[id]:[]);let next=parentId;while(next){if(seen.has(next))throw Error('目标或子任务不能形成循环关联');seen.add(next);next=d.items.find(i=>i.id===next)?.parentId;}}
 
 /** Front-facing views and desktop widgets share the keepsake privacy filter. */

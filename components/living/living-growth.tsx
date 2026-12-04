@@ -1,4 +1,5 @@
 'use client';
+import { lifeMedicineTaken } from '@/lib/living-store';
 
 import { useEffect, useState } from 'react';
 import { CalendarHeart, ChevronLeft, ChevronRight, CircleDot, Moon, Pill, Plus, Sparkles } from 'lucide-react';
@@ -124,7 +125,7 @@ export function HealthBrief({data,date,toggle,start,finish,onMedicine,onConfig}:
   const days=livingDateRange(formatIsoDate(end),config.cycleLength);
   const cycle=buildMenstrualDayMap(ringStart,formatIsoDate(end),records,config);
   const medicines=data.items.filter(item=>item.kind==='medicine'&&lifeDue(item,date));
-  const completed=medicines.filter(item=>item.checks.includes(date)||(!item.repeat||item.repeat==='none')&&item.status==='done').length;
+  const completed=medicines.filter(item=>lifeMedicineTaken(data, item, date)).length;
   const remainder=summary.nextPredicted?delta(summary.nextPredicted,date):null;
   const sleepToday=sleep&&formatIsoDate(new Date(sleep.endAt))===date?sleep:null;
   return <div className={s.page}>
@@ -150,9 +151,9 @@ export function HealthBrief({data,date,toggle,start,finish,onMedicine,onConfig}:
       {canSleep&&<button onClick={()=>{openHealthSettings();}}>查看设备健康设置</button>}
     </section>
     <section className={s.paper}><SectionTitle aside={<button aria-label="打开用药计划" onClick={onMedicine}><Pill size={18}/></button>}>用药提醒</SectionTitle>
-      {medicines.map(item=>{const checked=item.checks.includes(date)||(!item.repeat||item.repeat==='none')&&item.status==='done';return <div key={item.id} className={s.medicine}><div><b>{item.title}</b><small>{item.remindAt||'未设时间'} · {item.repeat==='daily'?'每日':item.repeat==='weekly'?'每周':'单次'}</small></div><button aria-pressed={checked} onClick={()=>toggle(item)}>{checked?'撤销确认':'确认记录'}</button></div>;})}
+      {medicines.map(item=>{const checked=lifeMedicineTaken(data, item, date);return <div key={item.id} className={s.medicine}><div><b>{item.title}</b><small>{item.remindAt||'未设时间'} · {item.repeat==='daily'?'每日':item.repeat==='weekly'?'每周':'单次'}</small></div><button aria-pressed={checked} disabled={data.health?.records.some(r=>r.kind==='medicine'&&r.itemId===item.id&&r.date===date)} onClick={()=>toggle(item)}>{checked?(data.health?.records.some(r=>r.kind==='medicine'&&r.itemId===item.id&&r.date===date)?'已在运动健康记录':'撤销确认'):'确认记录'}</button></div>;})}
       {!medicines.length&&<Empty>这一天暂无用药计划。</Empty>}
-      {medicines.length>0&&<div className={s.medWeek}><small>近七日确认记录</small>{livingDateRange(date,7).map(key=><i key={key} title={key} aria-label={key} data-filled={medicines.some(item=>item.checks.includes(key))}/>)}</div>}
+      {medicines.length>0&&<div className={s.medWeek}><small>近七日确认记录</small>{livingDateRange(date,7).map(key=><i key={key} title={key} aria-label={key} data-filled={medicines.some(item=>lifeMedicineTaken(data, item, key))}/>)}</div>}
       <small>确认只更新提醒记录。</small>
     </section>
     <details className={s.paper}><summary>周期历史</summary>{records.map(record=><p key={record.id}><CircleDot size={13}/> {record.startDate} — {record.endDate}</p>)}{!records.length&&<Empty>尚未记录生理周期。</Empty>}</details>

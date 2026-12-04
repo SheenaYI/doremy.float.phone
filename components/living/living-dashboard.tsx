@@ -5,7 +5,7 @@ import { CapsuleBar, ChartEmpty, HeatmapCalendar, Metric, MultiRing, SegmentedPr
 import { livingCalendarEvents } from '@/lib/living-calendar';
 import { livingInsights, livingTasksOn, livingTaskDone } from '@/lib/living-insights';
 import { LIVING_MODULES } from '@/lib/living-modules';
-import { lifeBalance, lifeDue, elapsedLife, livingAnniversaries, toggleLifeTask, type LifeData, type LifeSession } from '@/lib/living-store';
+import { lifeBalance, lifeDue, lifeMedicineTaken, elapsedLife, livingAnniversaries, toggleLifeTask, type LifeData, type LifeSession } from '@/lib/living-store';
 import { loadMenstrualRecords, loadMenstrualConfig, buildMenstrualDayMap } from '@/lib/menstrual-storage';
 import { loadMemoArchive, type MemoNote } from '@/lib/memo-archive-storage';
 import { formatIsoDate } from '@/lib/calendar-utils';
@@ -14,7 +14,7 @@ import styles from './living-dashboard.module.css';
 
 type Props = { data: LifeData; now: number; selectedDate: string; onDate: (date: string) => void; onOpen: (view: string) => void; onSession: (session: LifeSession) => void; onCalendar: () => void; onError: (error: string) => void; onTaskToggle?: (id:string) => void };
 const weekday = ['一', '二', '三', '四', '五', '六', '日'];
-const eventNames: Record<string, string> = { task: '事项', goal: '目标', medicine: '用药', anniversary: '纪念日', wish: '心愿', together: '共度', focus: '专注', calendar: '日历', period: '生理期' };
+const eventNames: Record<string, string> = { task: '事项', goal: '目标', medicine: '用药', health: '健康记录', anniversary: '纪念日', wish: '心愿', together: '共度', focus: '专注', calendar: '日历', period: '生理期' };
 export function LivingDashboard({ data, now, selectedDate, onDate, onOpen, onSession, onCalendar, onError, onTaskToggle }: Props) {
   const [month, setMonth] = useState(() => new Date(selectedDate + 'T12:00:00')), [expanded, setExpanded] = useState(false), [filter, setFilter] = useState('all'), [showEvents,setShowEvents]=useState(false), [notes, setNotes] = useState<MemoNote[]>([]);
   useEffect(() => { let alive = true; void loadMemoArchive({ type: 'user', id: 'local-user' }).then(result => { if (alive) setNotes(result.notes.filter(n => !n.archived)); }).catch(() => {}); return () => { alive = false; }; }, []);
@@ -29,7 +29,7 @@ export function LivingDashboard({ data, now, selectedDate, onDate, onOpen, onSes
   const first = new Date(month.getFullYear(), month.getMonth(), 1), week = new Date(selectedDate + 'T12:00:00');
   first.setDate(1 - (first.getDay() + 6) % 7); week.setDate(week.getDate() - (week.getDay() + 6) % 7);
   const dates = Array.from({ length: expanded ? 42 : 7 }, (_, i) => { const d = new Date(expanded ? first : week); d.setDate(d.getDate() + i); return d; });
-  const medicine = data.items.filter(i => i.kind === 'medicine' && lifeDue(i, stats.date) && !i.checks.includes(stats.date) && i.status !== 'done');
+  const medicine = data.items.filter(i => i.kind === 'medicine' && lifeDue(i, stats.date) && !lifeMedicineTaken(data, i, stats.date));
   const useDate = (date: string) => { setShowEvents(true);onDate(date); setMonth(new Date(date + 'T12:00:00')); };
   const toggle = (id: string) => { try { if(onTaskToggle)onTaskToggle(id);else toggleLifeTask(id, selectedDate); } catch (e) { onError(e instanceof Error ? e.message : '操作失败'); } };
   const cardTop = (title: string, Icon: typeof Gift, id: string, detail?: string) => <div className={styles.cardTop}><button onClick={() => id === 'footprint' ? useDate(stats.date) : onOpen(id)}><Icon size={18} strokeWidth={1.5}/><h3>{title}</h3></button>{detail ? <span>{detail}</span> : <ArrowUpRight size={15} aria-hidden="true"/>}</div>;

@@ -2719,6 +2719,12 @@ async function generateChatCompletionCore(
         }).catch(() => undefined);
     }
 
+    if (!session.isGroup && (options?.appId ?? "chat") === "chat" && !requestAppTags?.includes("followup")) {
+        const { regularChatHealthContext } = await import("./health-store");
+        const health = regularChatHealthContext(character.id);
+        if (health) llmMessages.push({ role: "system", content: `【用户授权的今日健康摘要】${health}。只在相关时自然回应，缺失信息保持未知。` });
+    }
+
     if (toolsEnabled && nativeToolProtocolForConfig(config) && getEnabledTools(options?.appId ?? "chat").length > 0) {
         return generateNativeChatCompletion({
             session,

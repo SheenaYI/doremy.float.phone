@@ -8,6 +8,7 @@ import {
   mdiGhost,
   mdiHeart,
   mdiLeaf,
+  mdiHeartPulse,
   mdiLightningBolt,
   mdiPuzzle,
   mdiRocketLaunch,
@@ -51,6 +52,7 @@ type IconGlyphProps = {
 
 const MDI_PATHS: Record<IconId, string> = {
   living: mdiLeaf,
+  health: mdiHeartPulse,
   memo: mdiNoteTextOutline, archive: mdiArchiveOutline, watchtogether: mdiTelevisionPlay, callstats: mdiChartBar,
   wallet: mdiWallet,
   settings: mdiCogOutline,

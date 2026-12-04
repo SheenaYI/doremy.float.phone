@@ -122,7 +122,7 @@ function matchesKey(key: string, source: {
     excludeKeys?: string[];
     excludePrefixes?: string[];
 }): boolean {
-    if (key.startsWith("memo-archive-")) return false;
+    if (key.startsWith("memo-archive-") || key.startsWith("ai_phone_menstrual_") || key === "ai_phone_living_v1") return false;
     if (source.excludeKeys?.includes(key)) return false;
     if (source.excludePrefixes?.some(prefix => key.startsWith(prefix))) return false;
     if (source.includeAll) return true;
@@ -421,6 +421,10 @@ function formatFieldStats(
     };
 }
 
+function privateHealthMedia(database: string, key: IDBValidKey) {
+    return database === "ai_phone_theme_db_v1" && typeof key === "string" && key.startsWith("health-meal:");
+}
+
 async function readIndexedDbSample(path: Extract<SourcePath, { kind: "indexeddbStore" }>, sample: number): Promise<unknown[]> {
     const db = await openDb(path.dbName);
     if (!db) throw new Error(`无法打开 IndexedDB：${path.dbName}`);
@@ -438,6 +442,10 @@ async function readIndexedDbSample(path: Extract<SourcePath, { kind: "indexeddbS
                 const cursor = request.result;
                 if (!cursor || values.length >= sample) {
                     resolve();
+                    return;
+                }
+                if (privateHealthMedia(path.dbName, cursor.primaryKey)) {
+                    cursor.continue();
                     return;
                 }
                 values.push(cursor.value);
@@ -473,6 +481,10 @@ async function readIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddbSt
                 const cursor = request.result;
                 if (!cursor || records.length >= limit) {
                     resolve();
+                    return;
+                }
+                if (privateHealthMedia(path.dbName, cursor.primaryKey)) {
+                    cursor.continue();
                     return;
                 }
                 if (skipped < offset) {
@@ -565,6 +577,10 @@ async function searchIndexedDbStore(path: Extract<SourcePath, { kind: "indexeddb
                 const cursor = request.result;
                 if (!cursor || records.length >= limit || scanned >= MAX_SEARCH_SCAN) {
                     resolve();
+                    return;
+                }
+                if (privateHealthMedia(path.dbName, cursor.primaryKey)) {
+                    cursor.continue();
                     return;
                 }
                 scanned += 1;
@@ -783,6 +799,7 @@ export async function readLocalDataRecord(input: LocalDataRecordInput): Promise<
     if (path.kind !== "indexeddbStore") {
         throw new Error("读取单条记录只支持 IndexedDB store 路径；KV/localStorage 请用读取资料文件。");
     }
+    if (privateHealthMedia(path.dbName, parseRecordKey(input.key))) throw new Error(`记录不存在：${input.key}`);
     const db = await openDb(path.dbName);
     if (!db) throw new Error(`无法打开 IndexedDB：${path.dbName}`);
     if (!Array.from(db.objectStoreNames).includes(path.storeName)) {

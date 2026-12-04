@@ -311,7 +311,7 @@ export function readSleep(): SleepSnapshot | null {
   try {
     const raw = bridge()?.readSleep?.();
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { sleepMinutes?: number; sleepEndAt?: number; sleepStartAt?: number };
+    const parsed = JSON.parse(raw) as { sleepMinutes?: number; sleepEndAt?: number; sleepStartAt?: number; syncedAt?: number };
     const minutes = Number(parsed?.sleepMinutes);
     const endAt = Number(parsed?.sleepEndAt);
     const startAt = Number(parsed?.sleepStartAt);
@@ -319,6 +319,7 @@ export function readSleep(): SleepSnapshot | null {
     if (!Number.isFinite(endAt) || endAt <= 0) return null;
     return {
       minutes,
+      syncedAt: Number.isFinite(parsed.syncedAt) && parsed.syncedAt! > 0 ? parsed.syncedAt : undefined,
       startAt: Number.isFinite(startAt) ? startAt : 0,
       endAt,
     };
