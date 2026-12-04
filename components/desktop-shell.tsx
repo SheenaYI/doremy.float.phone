@@ -4251,7 +4251,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       );
     }
 
-    if (activeApp === "finance") return <FinanceApp initialTab={financeTab} initialScope={returnToFinance ? "partner" : "mine"} onClose={() => setActiveApp(null)} onWallet={() => setActiveApp("wallet")} onCheckPhone={() => { setReturnToFinance(true); setActiveApp("checkphone"); }} />;
+    if (activeApp === "finance") return <FinanceApp initialTab={financeTab} initialScope={returnToFinance ? "partner" : "mine"} onClose={() => setActiveApp(null)} onWallet={() => setActiveApp("wallet")} onCheckPhone={() => { setReturnToFinance(true); setActiveApp("checkphone"); }} onWorld={() => setActiveApp("vnmode")} />;
     if (activeApp === "wallet") return <WalletApp onClose={() => setActiveApp(null)} onFinance={() => { setReturnToFinance(false); setFinanceTab("account"); setActiveApp("finance"); }} />;
 
     if (activeApp === "chat") {

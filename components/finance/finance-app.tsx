@@ -1,13 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRightLeft, ChartCandlestick, ChevronRight, RefreshCw, Settings2, Star, Wallet } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRightLeft, Building2, ChartCandlestick, ChevronRight, RefreshCw, Settings2, Star, Wallet } from "lucide-react";
 import { centsFromInput, emptyFinance, financeOverview, stockAmount, tradableShares, yuan } from "@/lib/finance-ledger";
 import { marketClock, marketDay, securities, tradeBasis, type Candle, type MarketBoard, type MarketQuote, type Security } from "@/lib/finance-market";
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { loadWalletState, tradeWalletInvestment, transferWalletInvestment, WALLET_UPDATED_EVENT } from "@/lib/wallet-storage";
 import styles from "./finance.module.css";
 import FinancePartners from "./finance-partners";
+import { FinanceCandleChart, FinanceSheet } from "./finance-ui";
+import type { EnterpriseFocus } from "./world-finance";
+
+const WorldFinance = dynamic(() => import("./world-finance"), { ssr: false });
 
 type Order =
     | { kind: "deposit" | "withdraw"; id: string; cents: number }
@@ -29,14 +34,19 @@ function loadDisplay(): typeof DEFAULT_PREFS {
     } catch { return DEFAULT_PREFS; }
 }
 
-export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab = "market", initialScope = "mine" }: {
+export default function FinanceApp({ onClose, onWallet, onCheckPhone, onWorld, initialTab = "market", initialScope = "mine" }: {
     onClose: () => void;
     onWallet: () => void;
     onCheckPhone: () => void;
+    onWorld: () => void;
     initialScope?: "mine" | "partner" | "compare";
     initialTab?: "market" | "account";
 }) {
-    const [tab, setTab] = useState<"market" | "account">(initialTab);
+    const [tab, setTab] = useState<"market" | "account" | "enterprise">(initialTab);
+    const [marketSource, setMarketSource] = useState<"real" | "world">("real");
+    const [enterpriseFocus, setEnterpriseFocus] = useState<EnterpriseFocus | null>(null);
+    const worldMarket = tab === "market" && marketSource === "world";
+    const needsQuotes = tab !== "enterprise" && !worldMarket;
     const [scope, setScope] = useState(initialScope);
     const [wallet, setWallet] = useState(loadWalletState);
     const [display, setDisplay] = useState(loadDisplay);
@@ -78,8 +88,8 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab
     }, []);
 
     useEffect(() => {
-        void refresh();
-        const scan = window.setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);
+        if (needsQuotes) void refresh();
+        const scan = needsQuotes ? window.setInterval(() => { if (!document.hidden) void refresh(); }, 60_000) : undefined;
         const sync = () => setWallet(loadWalletState());
         window.addEventListener(WALLET_UPDATED_EVENT, sync);
         return () => {
@@ -87,7 +97,7 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab
             window.removeEventListener(WALLET_UPDATED_EVENT, sync);
             controller.current?.abort();
         };
-    }, [refresh]);
+    }, [refresh, needsQuotes]);
 
     const quotes = useMemo(() => new Map(board?.quotes.map(quote => [quote.symbol, quote])), [board]);
     const account = wallet.investment ?? emptyFinance();
@@ -119,7 +129,7 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab
         rangeTop();
     }
 
-    function showTab(next: "market" | "account") {
+    function showTab(next: "market" | "account" | "enterprise") {
         setTab(next);
         setSelected(null);
         rangeTop();
@@ -186,7 +196,16 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab
             <button type="button" aria-label="金融设置" onClick={() => setSettings(true)}><Settings2 size={20}/></button>
         </header>
         <main ref={content} className={styles.content}>
-            {selected ? <>
+            {tab === "market" && !selected && <div className={styles.scopes} aria-label="行情来源">
+                <button type="button" aria-pressed={marketSource === "real"} onClick={() => setMarketSource("real")}>真实市场</button>
+                <button type="button" aria-pressed={marketSource === "world"} onClick={() => setMarketSource("world")}>世界市场</button>
+            </div>}
+            {tab === "enterprise" || worldMarket ? <WorldFinance
+                key={tab + (enterpriseFocus?.worldId ?? "") + (enterpriseFocus?.characterId ?? "")}
+                mode={worldMarket ? "market" : "enterprise"} focus={enterpriseFocus} onWorld={onWorld}
+                onMarket={selection => { setEnterpriseFocus(selection); setMarketSource("world"); showTab("market"); }}
+                onCompany={selection => { setEnterpriseFocus(selection); showTab("enterprise"); }}
+            /> : selected ? <>
                 <div className={styles.titleRow}>
                     <div><p className={styles.kicker}>{selected.symbol.slice(2)} · {selected.sector === "指数" ? "指数" : selected.symbol.startsWith("sh") ? "上海证券交易所" : "深圳证券交易所"}</p><h1>{stockName(selected)}</h1></div>
                     <button className={styles.iconButton} type="button" aria-label="自选" aria-pressed={display.watch.includes(selected.symbol)} onClick={() => changeDisplay({ watch: display.watch.includes(selected.symbol) ? display.watch.filter(item => item !== selected.symbol) : [...display.watch, selected.symbol] })}><Star size={19} fill={display.watch.includes(selected.symbol) ? "currentColor" : "none"}/></button>
@@ -203,7 +222,7 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab
                     <div className={styles.actions}><button type="button" className={styles.primary} disabled={!quoteReady} onClick={() => start("buy")}>买入</button><button type="button" className={styles.secondary} disabled={!quoteReady || !availableShares} onClick={() => start("sell")}>卖出</button></div>
                 </section>}
             </> : tab === "market" ? <>
-                <div className={styles.titleRow}><div><p className={styles.kicker}>MARKET WATCH</p><h1>市场.</h1></div><button type="button" className={styles.iconButton} onClick={() => void refresh()} disabled={loading} aria-label="刷新行情"><RefreshCw size={19}/></button></div>
+                <div className={styles.titleRow}><div><p className={styles.kicker}>MARKET WATCH</p><h1>真实市场.</h1></div><button type="button" className={styles.iconButton} onClick={() => void refresh()} disabled={loading} aria-label="刷新行情"><RefreshCw size={19}/></button></div>
                 <div className={styles.indices}>
                     {securities.filter(stock => stock.sector === "指数").map(stock => {
                         const snapshot = quotes.get(stock.symbol);
@@ -267,19 +286,20 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab
                 })}
                 </>}
             </>}
-            <div aria-live="polite" className={styles.notice}>{notice || marketError}</div>
+            <div aria-live="polite" className={styles.notice}>{needsQuotes ? notice || marketError : ""}</div>
         </main>
         <nav className={styles.nav} aria-label="金融导航">
             <button type="button" aria-pressed={tab === "market"} onClick={() => showTab("market")}><ChartCandlestick size={19}/>市场</button>
             <button type="button" aria-pressed={tab === "account"} onClick={() => showTab("account")}><Wallet size={19}/>账户</button>
+            <button type="button" aria-pressed={tab === "enterprise"} onClick={() => showTab("enterprise")}><Building2 size={19}/>企业</button>
         </nav>
-        {settings && <Sheet title="金融设置" onClose={() => setSettings(false)}>
+        {settings && <FinanceSheet title="金融设置" onClose={() => setSettings(false)}>
             <p className={styles.caption}>投资账户使用 Float 钱包内的虚拟资金，所有成交仅记在本机账本。</p>
             <div className={styles.setting}><span>浅色主题</span><input type="checkbox" checked={display.light} onChange={event => changeDisplay({ light: event.target.checked })} aria-label="浅色主题"/></div>
             <div className={styles.setting}><span>使用标的化名</span><input type="checkbox" checked={display.aliases} onChange={event => changeDisplay({ aliases: event.target.checked })} aria-label="使用标的化名"/></div>
             <div className={styles.setting}><span>红涨绿跌</span><input type="checkbox" checked={display.redUp} onChange={event => changeDisplay({ redUp: event.target.checked })} aria-label="红涨绿跌"/></div>
-        </Sheet>}
-        {entry && <Sheet title={review ? `确认${entryName}` : entryName} onClose={() => { if (!busy) { setEntry(null); setReview(null); } }}>
+        </FinanceSheet>}
+        {entry && <FinanceSheet title={review ? `确认${entryName}` : entryName} onClose={() => { if (!busy) { setEntry(null); setReview(null); } }}>
             {!review && <form className={styles.form} onSubmit={event => { event.preventDefault(); prepare(); }}>
                 <p className={styles.caption}>{isTrade ? `${stockName(selected ?? undefined)} · ${quote ? yuan(quote.cents) : "—"} / 股${entry === "sell" ? ` · 可卖 ${availableShares} 股` : ""}` : `可用 ${yuan(entry === "deposit" ? Math.round(wallet.balance * 100) : account.cashCents)}`}</p>
                 <label>{isTrade ? "股数" : "金额（CNY）"}<input required inputMode={isTrade ? "numeric" : "decimal"} value={input} onChange={event => setInput(event.target.value)} /></label>
@@ -296,7 +316,7 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab
                 <div className={styles.actions}><button type="button" className={styles.secondary} disabled={busy} onClick={() => { setReview(null); setError(""); }}>返回修改</button><button type="button" className={styles.primary} disabled={busy} onClick={() => void confirm()}>{busy ? "正在记账" : isTrade ? "确认虚拟成交" : "确认划转"}</button></div>
             </div>}
             {error && <p role="alert" className={styles.error}>{error}</p>}
-        </Sheet>}
+        </FinanceSheet>}
     </div>;
 }
 
@@ -318,21 +338,9 @@ function QuoteChange({ quote }: { quote?: MarketQuote }) {
     return <small data-move={Math.sign(change)}>{quote ? `${change > 0 ? "+" : ""}${change.toFixed(2)}%` : "—"}</small>;
 }
 
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-    const dialog = useRef<HTMLDialogElement>(null);
-    useEffect(() => {
-        dialog.current?.showModal();
-    }, []);
-    return <dialog ref={dialog} className={styles.sheet} aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }}>
-        <div className={styles.titleRow}><h2>{title}</h2><button type="button" className={styles.iconButton} aria-label="关闭" onClick={onClose}>×</button></div>
-        {children}
-    </dialog>;
-}
-
 function DailyChart({ symbol }: { symbol: string }) {
     const [candles, setCandles] = useState<Candle[]>([]);
     const [failed, setFailed] = useState(false);
-    const [range, setRange] = useState(22);
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
@@ -345,30 +353,6 @@ function DailyChart({ symbol }: { symbol: string }) {
         return () => request.abort();
     }, [symbol, attempt]);
 
-    const bars = candles.slice(-range);
-    const peak = Math.max(...bars.map(bar => bar.high));
-    const bottom = Math.min(...bars.map(bar => bar.low));
-    const highestVolume = Math.max(1, ...bars.map(bar => bar.volume));
-    const y = (value: number) => 135 - (value - bottom) / (peak - bottom || 1) * 116;
-    const slot = 310 / bars.length;
-    return <div className={styles.chart}>
-        <div className={styles.titleRow}><strong>日 K 线</strong><div className={styles.ranges}>{[[5, "1周"], [22, "1月"], [66, "3月"]].map(([size, label]) =>
-            <button type="button" key={size} aria-pressed={range === size} onClick={() => setRange(Number(size))}>{label}</button>)}</div></div>
-        {bars.length > 0 ? <>
-            <svg viewBox="0 0 350 191" role="img" aria-label="日线蜡烛图及成交量">
-                {[19, 77, 135].map((height, index) => <g key={height}><line x1="0" x2="309" y1={height} y2={height} className={styles.grid}/><text x="315" y={height + 4}>{[peak, (peak + bottom) / 2, bottom][index].toFixed(1)}</text></g>)}
-                {bars.map((bar, index) => {
-                    const x = slot * (index + .5);
-                    const move = Math.sign(bar.close - bar.open);
-                    const volumeHeight = bar.volume / highestVolume * 35;
-                    return <g key={bar.day} data-move={move}>
-                        <line x1={x} x2={x} y1={y(bar.high)} y2={y(bar.low)} stroke="currentColor"/>
-                        <rect x={x - slot * .34} width={slot * .68} y={Math.min(y(bar.open), y(bar.close))} height={Math.max(1.1, Math.abs(y(bar.open) - y(bar.close)))} fill="currentColor"/>
-                        <rect x={x - slot * .34} width={slot * .68} y={187 - volumeHeight} height={volumeHeight} fill="currentColor" opacity=".42"/>
-                    </g>;
-                })}
-            </svg>
-            <div className={styles.chartDates}><span>{bars[0].day}</span><span>成交量（手） · 不复权</span><span>{bars.at(-1)?.day}</span></div>
-        </> : failed ? <button type="button" className={styles.secondary} onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>日线加载失败 · 重试</button> : <p className={styles.caption}>正在读取日线…</p>}
-    </div>;
+    if (failed && !candles.length) return <button type="button" className={styles.secondary} onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>日线加载失败 · 重试</button>;
+    return <FinanceCandleChart candles={candles} emptyText="正在读取日线…"/>;
 }

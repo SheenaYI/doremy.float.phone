@@ -361,7 +361,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
     sources: [
       { type: "indexeddb", dbName: "AiPhoneStoryDB", label: "故事" },
       { type: "indexeddb", dbName: "AiPhoneVnDB", label: "世界（原漫卷）" },
-      { type: "kv", label: "世界地图、互动与图库", keys: ["ai_phone_world_v1", "ai_phone_world_activity_v1", "ai_phone_world_reports_v1", "ai_phone_world_gallery_v1"], prefixes: ["ai_phone_world_touch_"] },
+      { type: "kv", label: "世界地图、互动与图库", keys: ["ai_phone_world_v1", "ai_phone_world_activity_v1", "ai_phone_world_companies_v1", "ai_phone_world_reports_v1", "ai_phone_world_gallery_v1"], prefixes: ["ai_phone_world_touch_"] },
       { type: "indexeddb", dbName: "AiPhoneMapDB", label: "地图冒险" },
       { type: "indexeddb", dbName: "AiPhoneDwellingDB", label: "住宅" },
       { type: "indexeddb", dbName: "AiPhoneCheckPhoneDB", label: "查手机快照" },

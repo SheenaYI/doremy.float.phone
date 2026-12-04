@@ -282,3 +282,80 @@ button.primary { color: var(--fin-button-ink); background: var(--fin-button); bo
 .comparison :is(th,td) { padding:10px 0 10px 7px; border-top:1px solid var(--fin-line); text-align:right; }
 .comparison :is(th,td):first-child { padding-left:0; text-align:left; }
 .comparison th { font-weight:550; color:var(--fin-muted); }
+
+.nav button { width: min(32%, 180px); }
+.worldFinance h2 { overflow-wrap: anywhere; }
+.worldFinance button:is(.primary,.secondary), .companyForm button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+}
+.worldFinance > .titleRow { align-items: end; }
+.companySelectors, .companyFormGrid, .companyMetrics {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 9px;
+}
+.companySelectors label, .companyForm label {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--fin-muted);
+}
+.companySelectors select, .companyForm :is(textarea,select) {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    font: inherit;
+    font-size: 16px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--fin-line);
+    color: var(--fin-ink);
+    background: var(--fin-panel);
+}
+.companyForm textarea { resize: vertical; line-height: 1.5; }
+.app :is(textarea,select):focus-visible { outline: 2px solid var(--fin-gold); outline-offset: 2px; }
+.companyHero { min-width:0; border-radius:10px; overflow:hidden; border:1px solid var(--fin-line); margin-top:12px; background:#17263d; color:#f3f1ec; }
+.companyHero img { display:block; aspect-ratio:16/9; width:100%; object-fit:cover; }
+.companyHero > div { padding:14px 15px; }
+.companyHero h2 { margin:3px 0; font-size:clamp(21px,6vw,30px); line-height:1.2; }
+.companyHero p:last-child { margin:6px 0 0; font-size:12px; color:#d0d7e2; }
+.companyHero .kicker { color:#dbc597; }
+.companyActions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.companyMetrics { margin-top:10px; }
+.companyMetric {
+    display:grid;
+    min-width:0;
+    gap:4px;
+    border-radius:6px;
+    padding:10px;
+    border:1px solid var(--fin-line);
+    background:var(--fin-panel);
+}
+.companyMetric span { font-size:11px; color:var(--fin-muted); }
+.companyMetric strong { font-size:16px; overflow-wrap:anywhere; }
+.companyOverview { margin:0; white-space:pre-wrap; line-height:1.7; }
+.businesses { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+.businesses span { padding:4px 7px; border:1px solid var(--fin-line); border-radius:4px; font-size:11px; }
+.companyEvent { border-top:1px solid var(--fin-line); padding:0 0 5px; }
+.companyEvent summary {
+    min-height:55px;
+    display:grid;
+    grid-template-columns:49px minmax(0,1fr) 17px;
+    align-items:center;
+    gap:9px;
+    cursor:pointer;
+    list-style:none;
+}
+.companyEvent summary::-webkit-details-marker { display:none; }
+.companyEvent time { padding:5px; border-radius:5px; text-align:center; background:var(--fin-panel); font-size:11px; color:var(--fin-gold); }
+.companyEvent summary > span { overflow-wrap:anywhere; }
+.companyEvent small { display:block; margin-top:3px; color:var(--fin-muted); font-size:11px; }
+.companyEvent[open] summary > svg { transform:rotate(90deg); }
+.companyEvent > p { margin:3px 0 7px; overflow-wrap:anywhere; white-space:pre-wrap; }
+.companyForm { margin:0; padding:0; min-width:0; border:0; display:grid; gap:9px; }
+.companyForm .companyCheck { display:flex; align-items:center; flex-direction:row; gap:6px; min-height:39px; }
+.companyCheck input { accent-color:var(--fin-gold); }
