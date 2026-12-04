@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMusicControlsOptional } from "@/lib/music-context";
 import { MusicMarquee } from "@/components/widgets/music-marquee";
 
+import privateStyles from "./music-private.module.css";
+import { useMusicTheme } from "@/lib/music-theme";
+
 const DRAG_START_THRESHOLD = 6;
 const SWIPE_DISMISS_EDGE_X = 4;
 const SWIPE_DISMISS_SPEED = 1.5; // px/ms
@@ -14,6 +17,7 @@ const SWIPE_VELOCITY_RECENT_MS = 180;
 
 export default function MusicFloat({ hidden }: { hidden?: boolean }) {
     const player = useMusicControlsOptional();
+    const musicTheme = useMusicTheme();
     const floatRef = useRef<HTMLDivElement>(null);
     const [pos, setPos] = useState({ x: 310, y: 680 });
     const dragRef = useRef<{
@@ -172,7 +176,8 @@ export default function MusicFloat({ hidden }: { hidden?: boolean }) {
     return (
         <div
             ref={floatRef}
-            className="music-float"
+            className={`music-float ${privateStyles.floating}`}
+            data-music-theme={musicTheme.resolved}
             {...(expanded ? { "data-expanded": "" } : {})}
             {...(dismissing ? { "data-dismissing": "" } : {})}
             style={{ left: pos.x, top: pos.y }}

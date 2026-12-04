@@ -1,7 +1,7 @@
 // components/music/music-app.tsx — Music App main page (immersive, no PageShell)
 "use client";
 
-import { useMusicTheme, saveMusicThemeMode, type MusicThemeMode } from "@/lib/music-theme";
+import { useMusicTheme, saveMusicThemeMode, loadLyricFollowDelay, saveLyricFollowDelay, MUSIC_LYRIC_FOLLOW_DELAYS, type MusicThemeMode } from "@/lib/music-theme";
 import { Headphones } from "lucide-react";
 import privateStyles from "./music-private.module.css";
 import ListeningLibrary from "./listening-library";
@@ -1642,6 +1642,8 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
         onSaved();
     };
 
+    const [followDelay, setFollowDelay] = useState(loadLyricFollowDelay);
+
     return (
         <div className="music-settings">
             <div className="music-settings-header">
@@ -1656,6 +1658,15 @@ function MusicSettingsTab({ onBack, onSaved }: { onBack: () => void; onSaved: ()
                     <div className="music-settings-label">音乐配色</div>
                     <div className={privateStyles.themePicker} role="group" aria-label="音乐配色选择">
                         {([["light", "日间"], ["dark", "夜间"], ["auto", "跟随系统"]] as [MusicThemeMode, string][]).map(([value, label]) => <button key={value} type="button" aria-pressed={musicTheme.mode === value} onClick={() => saveMusicThemeMode(value)}>{label}</button>)}
+                    </div>
+                </section>
+                <section className="music-settings-section" aria-label="歌词浏览">
+                    <div className="music-settings-label">歌词恢复跟随</div>
+                    <div className={privateStyles.themePicker} role="group" aria-label="停止浏览后的等待时间">
+                        {MUSIC_LYRIC_FOLLOW_DELAYS.map(seconds => <button key={seconds} type="button" aria-pressed={followDelay === seconds} onClick={() => {
+                            saveLyricFollowDelay(seconds);
+                            setFollowDelay(seconds);
+                        }}>{seconds} 秒</button>)}
                     </div>
                 </section>
                 <div className="music-settings-section">

@@ -12,6 +12,19 @@ export type ResolvedMusicTheme = "light" | "dark";
 
 const MUSIC_THEME_KEY = "music-theme-mode-v1";
 registerKvMigration(MUSIC_THEME_KEY);
+const MUSIC_LYRIC_FOLLOW_KEY = "music-lyric-follow-delay-v1";
+registerKvMigration(MUSIC_LYRIC_FOLLOW_KEY);
+export const MUSIC_LYRIC_FOLLOW_DELAYS = [3, 6, 10] as const;
+export type MusicLyricFollowDelay = typeof MUSIC_LYRIC_FOLLOW_DELAYS[number];
+
+export function loadLyricFollowDelay(): MusicLyricFollowDelay {
+    const seconds = Number(kvGet(MUSIC_LYRIC_FOLLOW_KEY));
+    return MUSIC_LYRIC_FOLLOW_DELAYS.find(delay => delay === seconds) ?? 6;
+}
+
+export function saveLyricFollowDelay(seconds: MusicLyricFollowDelay): void {
+    kvSet(MUSIC_LYRIC_FOLLOW_KEY, String(seconds));
+}
 
 export const MUSIC_THEME_EVENT = "music-theme-change";
 

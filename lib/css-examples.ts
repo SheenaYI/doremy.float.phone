@@ -2051,10 +2051,8 @@ export const MUSIC_CSS_EXAMPLE = `/* ══════════════�
 }
 
 /* ━━ 全屏播放页（现代封面态） ━━ */
-/* 封面取色光斑：想固定颜色可强制覆盖 */
-.mp-blob-1 { /* background: rgba(140, 80, 255, 0.5) !important; */ }
-.mp-blob-2 { /* background: rgba(255, 92, 208, 0.35) !important; */ }
-.mp-blob-3 { /* background: rgba(60, 120, 255, 0.3) !important; */ }
+/* 封面背景取色 */
+.mp-lumen { /* --mp-cover-tone: rgba(140, 80, 255, .5) !important; */ }
 .mp-cover {
   border-radius: 24px;
   /* max-width: 276px; */
@@ -2066,33 +2064,18 @@ export const MUSIC_CSS_EXAMPLE = `/* ══════════════�
   /* 封面态底部歌词预览行 */
 }
 
-/* ━━ 发光歌词 ━━ */
+/* ━━ 居中歌词 ━━ */
 .mp-lyric-line {
-  font-size: calc(15.3px*var(--app-text-scale,1));
-  letter-spacing: 0.08em;
+  font-size: calc(15px*var(--app-text-scale,1));
 }
 .mp-lyric-line[data-active] {
-  font-size: calc(18.9px*var(--app-text-scale,1));
-  /* 发光颜色（三层光晕） */
-  text-shadow:
-    0 0 10px rgba(240, 220, 255, 0.9),
-    0 0 30px rgba(200, 140, 255, 0.6),
-    0 0 66px rgba(160, 80, 255, 0.35);
+  color: var(--c-music-primary);
 }
 
-/* ━━ 波形进度条 ━━ */
-.mp-wave i {
-  /* 未播放波形 */
-  background: rgba(200, 170, 255, 0.18);
-}
-.mp-wave i[data-lit] {
-  /* 已播放波形 */
-  background: rgba(240, 220, 255, 0.85);
-  box-shadow: 0 0 6px rgba(220, 180, 255, 0.7);
-}
-.mp-wave i[data-head] {
-  /* 播放头 */
-  box-shadow: 0 0 10px rgba(240, 220, 255, 0.95), 0 0 20px rgba(200, 120, 255, 0.7);
+/* ━━ 线性进度条 ━━ */
+.mp-seek {
+  --mp-thumb: 12px;
+  /* --mp-slider-fill: #e43838; */
 }
 
 /* ━━ 播放控制 ━━ */

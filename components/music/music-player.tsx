@@ -1,10 +1,10 @@
 // components/music/music-player.tsx — Full-screen immersive music player
-// Two visual states: cover (ambient flowing background) and glow lyrics.
+// Switch between artwork and centered lyrics, with an optional vinyl style.
 // A vinyl mode is kept as a switchable style for nostalgia.
 "use client";
 
 import privateStyles from "./music-private.module.css";
-import { useMusicTheme } from "@/lib/music-theme";
+import { loadLyricFollowDelay, useMusicTheme } from "@/lib/music-theme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMusicPlayer, type PlayMode } from "@/lib/music-context";
 import { scrollElementWithinContainer } from "@/lib/dom-scroll";
@@ -23,7 +23,7 @@ import { MusicMarquee } from "@/components/widgets/music-marquee";
 import { loadMusicBg, playerBgStyle, MUSIC_BG_EVENT, type MusicBgConfig } from "@/lib/music-bg";
 import { createMusicListeningContext, lyricTimestamp, type MusicListeningContext, type TimedLyric } from "@/lib/music-listening";
 import { LyricShareCard } from "./lyric-share-card";
-import { Send } from "lucide-react";
+import { Image as CoverIcon, ListMusic, Send } from "lucide-react";
 import { lyricRange, activeLyricIndex } from "@/lib/lyric-selection";
 import { getMusicControlBridge } from "@/lib/music-control-bridge";
 import { LOCAL_IDENTITY_ID } from "@/lib/local-identity";
@@ -43,20 +43,6 @@ const PLAY_MODE_ICONS: Record<PlayMode, { svg: string; label: string }> = {
     },
 };
 
-const WAVE_BAR_COUNT = 44;
-
-/** Deterministic waveform heights per track so the bar shape is stable. */
-function waveHeights(seedText: string): number[] {
-    let seed = 0;
-    for (let i = 0; i < seedText.length; i++) seed = (seed * 31 + seedText.charCodeAt(i)) % 100000;
-    const heights: number[] = [];
-    for (let i = 0; i < WAVE_BAR_COUNT; i++) {
-        const v = Math.abs(Math.sin(seed * 0.37 + i * 0.9) * 0.6 + Math.sin(seed * 0.11 + i * 2.3) * 0.4);
-        heights.push(6 + Math.round(v * 16));
-    }
-    return heights;
-}
-
 function formatCount(value: number): string {
     if (!Number.isFinite(value) || value <= 0) return "";
     if (value >= 100000000) return `${Math.round(value / 10000000) / 10}亿`;
@@ -70,9 +56,8 @@ type BodyView = "cover" | "lyrics";
 export default function MusicPlayer() {
     const player = useMusicPlayer();
     const musicTheme = useMusicTheme();
-    const progressRef = useRef<HTMLDivElement>(null);
-    const [isDragging, setIsDragging] = useState(false);
-    const [dragTime, setDragTime] = useState(0);
+    const seekPointer = useRef<number | null>(null);
+    const [dragTime, setDragTime] = useState<number | null>(null);
     const [view, setView] = useState<BodyView>("cover");
     const [playerStyle, setPlayerStyle] = useState<PlayerStyle>(() =>
         (typeof window !== "undefined" && kvGet("music-player-style") === "vinyl") ? "vinyl" : "modern");
@@ -110,7 +95,7 @@ export default function MusicPlayer() {
     const musicToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const musicLoadingFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const currentTime = isDragging ? dragTime : player.currentTime;
+    const currentTime = dragTime ?? player.currentTime;
     const progress = player.duration > 0 ? currentTime / player.duration : 0;
 
     const formatTime = (s: number) => {
@@ -191,34 +176,15 @@ export default function MusicPlayer() {
         return () => { cancelled = true; };
     }, [neteaseId]);
 
-    const getTimeFromEvent = useCallback((clientX: number) => {
-        const bar = progressRef.current;
-        if (!bar || !player.duration) return 0;
-        const rect = bar.getBoundingClientRect();
-        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        return ratio * player.duration;
-    }, [player.duration]);
+    const seekAtPointer = (element: HTMLInputElement, clientX: number) => {
+        const { left, width } = element.getBoundingClientRect();
+        return Math.max(0, Math.min(1, (clientX - left) / Math.max(1, width))) * player.duration;
+    };
 
-    const handleProgressDown = useCallback((e: React.PointerEvent) => {
-        e.preventDefault();
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        const time = getTimeFromEvent(e.clientX);
-        setDragTime(time);
-        setIsDragging(true);
-    }, [getTimeFromEvent]);
-
-    const handleProgressMove = useCallback((e: React.PointerEvent) => {
-        if (!isDragging) return;
-        setDragTime(getTimeFromEvent(e.clientX));
-    }, [isDragging, getTimeFromEvent]);
-
-    const handleProgressUp = useCallback((e: React.PointerEvent) => {
-        if (!isDragging) return;
-        const time = getTimeFromEvent(e.clientX);
-        setDragTime(time);
-        player.seek(time);
-        setIsDragging(false);
-    }, [isDragging, getTimeFromEvent, player]);
+    useEffect(() => {
+        seekPointer.current = null;
+        setDragTime(null);
+    }, [player.currentTrack?.id]);
 
     const cyclePlayMode = useCallback(() => {
         const modes: PlayMode[] = ["sequence", "shuffle", "repeat-one"];
@@ -235,63 +201,120 @@ export default function MusicPlayer() {
         });
     }, [showMusicToast]);
 
-    // ── Parse LRC lyrics ──
-    const parsedLyrics = useRef<{ time: number; text: string }[]>([]);
-    const [activeLyricIdx, setActiveLyricIdx] = useState(-1);
-    const lyricsContainerRef = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        const lrc = player.currentTrack?.lyrics || "";
-        if (!lrc) {
-            parsedLyrics.current = [];
-            return;
-        }
-        const lines: { time: number; text: string }[] = [];
-        for (const line of lrc.split("\n")) {
-            const match = line.match(/\[(\d+):(\d+(?:\.\d+)?)\](.*)/);
-            if (match) {
-                const mins = parseInt(match[1], 10);
-                const secs = parseFloat(match[2]);
-                lines.push({ time: mins * 60 + secs, text: match[3].trim() });
+    const lyrics = useMemo<TimedLyric[]>(() => {
+        const lines: TimedLyric[] = [];
+        for (const line of (player.currentTrack?.lyrics || "").split("\n")) {
+            const times = Array.from(line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g));
+            const text = line.replace(/\[(\d+):(\d+(?:\.\d+)?)\]/g, "").trim();
+            for (const [, minutes, seconds] of times) {
+                if (text) lines.push({ time: Number(minutes) * 60 + Number(seconds), text });
             }
         }
-        lines.sort((a, b) => a.time - b.time);
-        parsedLyrics.current = lines;
+        return lines.sort((a, b) => a.time - b.time);
     }, [player.currentTrack?.lyrics]);
-
-    useEffect(() => {
-        const lyrics = parsedLyrics.current;
-        if (lyrics.length === 0) { setActiveLyricIdx(-1); return; }
-        let idx = -1;
-        for (let i = lyrics.length - 1; i >= 0; i--) {
-            if (player.currentTime >= lyrics[i].time) {
-                idx = i;
-                break;
-            }
-        }
-        setActiveLyricIdx(idx);
-    }, [player.currentTime]);
-
-    // Auto-scroll lyrics
-    useEffect(() => {
-        if (view !== "lyrics" || activeLyricIdx < 0 || !lyricsContainerRef.current) return;
-        const el = lyricsContainerRef.current.children[activeLyricIdx] as HTMLElement;
-        if (el) scrollElementWithinContainer(lyricsContainerRef.current, el, { behavior: "smooth", block: "center" });
-    }, [activeLyricIdx, view]);
-
-    const handleLyricClick = useCallback((idx: number, e: React.MouseEvent) => {
-        e.stopPropagation();
-        const line = parsedLyrics.current[idx];
-        if (line) player.seek(line.time);
-    }, [player]);
-
-    // ── 歌词选句：长按进入选择，拖动扩展范围，松手完成 ──
-    // 点击仍是 seek（与长按不冲突：长按后才进入选择态）。
+    const activeLyricIdx = activeLyricIndex(lyrics, player.currentTime);
+    const lyricsContainerRef = useRef<HTMLDivElement>(null);
+    const [manualLyrics, setManualLyrics] = useState(false);
+    const followTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [lyricSelection, setLyricSelection] = useState<[number, number] | null>(null);
     const [selectedLyric, setSelectedLyric] = useState<MusicListeningContext | null>(null);
-    const lyricPressRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; index: number }>({ timer: null, index: -1 });
-    const lyricDragRef = useRef(false);
+    const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const tapTimer = useRef<{ index: number | null; timer: ReturnType<typeof setTimeout> } | null>(null);
+    const lyricPointer = useRef<{ id: number; x: number; y: number; moved: boolean; selecting: boolean } | null>(null);
+    const suppressLyricClick = useRef(false);
     const selectionRef = useRef<[number, number] | null>(null);
+
+    const cancelLyricTap = useCallback(() => {
+        if (tapTimer.current) clearTimeout(tapTimer.current.timer);
+        tapTimer.current = null;
+    }, []);
+
+    const cancelLyricPress = useCallback(() => {
+        if (pressTimer.current) clearTimeout(pressTimer.current);
+        pressTimer.current = null;
+    }, []);
+
+    const followLyrics = useCallback(() => {
+        if (followTimer.current) clearTimeout(followTimer.current);
+        followTimer.current = null;
+        setManualLyrics(false);
+    }, []);
+
+    const browseLyrics = useCallback(() => {
+        cancelLyricTap();
+        if (followTimer.current) clearTimeout(followTimer.current);
+        setManualLyrics(true);
+        followTimer.current = setTimeout(followLyrics, loadLyricFollowDelay() * 1000);
+    }, [cancelLyricTap, followLyrics]);
+
+    useEffect(() => {
+        if (view !== "lyrics" || manualLyrics || lyricSelection || activeLyricIdx < 0) return;
+        const container = lyricsContainerRef.current;
+        const line = container?.children[activeLyricIdx] as HTMLElement | undefined;
+        if (container && line) scrollElementWithinContainer(container, line, {
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+            block: "center",
+        });
+    }, [activeLyricIdx, lyricSelection, lyrics, manualLyrics, view]);
+
+    useEffect(() => {
+        cancelLyricTap();
+        cancelLyricPress();
+        followLyrics();
+        lyricPointer.current = null;
+        suppressLyricClick.current = false;
+        selectionRef.current = null;
+        setLyricSelection(null);
+        setSelectedLyric(null);
+        return () => {
+            cancelLyricTap();
+            cancelLyricPress();
+            if (followTimer.current) clearTimeout(followTimer.current);
+        };
+    }, [player.currentTrack?.id, view, cancelLyricTap, cancelLyricPress, followLyrics]);
+
+    // A stationary long press reserves the remaining touch movement for range selection.
+    useEffect(() => {
+        const container = lyricsContainerRef.current;
+        if (!container) return;
+        const preventSelectionScroll = (event: TouchEvent) => {
+            if (lyricPointer.current?.selecting && event.cancelable) event.preventDefault();
+        };
+        container.addEventListener("touchmove", preventSelectionScroll, { passive: false });
+        return () => container.removeEventListener("touchmove", preventSelectionScroll);
+    }, [view, lyrics.length]);
+
+    const seekLyric = (index: number) => {
+        const line = lyrics[index];
+        if (line) {
+            followLyrics();
+            player.seek(line.time);
+        }
+    };
+
+    const handleLyricTap = (event: React.MouseEvent<HTMLDivElement>) => {
+        if (suppressLyricClick.current || selectionRef.current) return;
+        const target = (event.target as HTMLElement).closest<HTMLElement>("[data-lyric-index]");
+        const index = target ? Number(target.dataset.lyricIndex) : null;
+        if (event.detail === 0 && index !== null) {
+            cancelLyricTap();
+            seekLyric(index);
+            return;
+        }
+        const previous = tapTimer.current;
+        cancelLyricTap();
+        if (index !== null && previous?.index === index) {
+            seekLyric(index);
+            return;
+        }
+        tapTimer.current = {
+            index,
+            timer: setTimeout(() => {
+                tapTimer.current = null;
+                setView("cover");
+            }, 320),
+        };
+    };
 
     /** 由当前播放快照生成歌词上下文；拿不到桥时退回播放器自身状态。 */
     const buildLyricContext = useCallback((reference?: TimedLyric, selectedLines?: TimedLyric[]) => {
@@ -304,38 +327,71 @@ export default function MusicPlayer() {
         return selectedLines?.length ? { ...context, selectedLines, reference: reference ?? context.reference } : context;
     }, [player.currentTrack?.id]);
 
-    const cancelLyricPress = useCallback(() => {
-        if (lyricPressRef.current.timer) clearTimeout(lyricPressRef.current.timer);
-        lyricPressRef.current = { timer: null, index: -1 };
-    }, []);
-
-    /** 从指针位置推算落在第几行；用于拖动扩展范围。 */
-    const lyricIndexFromPoint = useCallback((clientY: number): number => {
-        const container = lyricsContainerRef.current;
-        const lines = parsedLyrics.current;
-        if (!container || !lines.length) return -1;
-        const rect = container.getBoundingClientRect();
-        const children = Array.from(container.children) as HTMLElement[];
-        for (let i = 0; i < children.length; i++) {
-            const box = children[i].getBoundingClientRect();
-            if (clientY >= box.top && clientY <= box.bottom) return i;
-        }
-        // 落在行间空隙时按相对位置估算，避免拖到空隙就丢范围
-        const ratio = (clientY - rect.top) / Math.max(1, rect.height);
-        return Math.max(0, Math.min(lines.length - 1, Math.round(ratio * (lines.length - 1))));
-    }, []);
-
-    const finishLyricRange = useCallback(() => {
-        const lines = selectionRef.current;
-        if (!lines) return;
-        const picked = lyricRange(parsedLyrics.current, ...lines);
+    const finishLyricRange = () => {
+        const range = selectionRef.current;
+        const picked = range ? lyricRange(lyrics, ...range) : [];
         if (!picked.length) return;
-        const context = buildLyricContext(
-            { time: picked[0].time, text: picked.map(line => line.text).join("\n") },
-            picked,
-        );
+        const context = buildLyricContext({ time: picked[0].time, text: picked.map(line => line.text).join("\n") }, picked);
         if (context) setSelectedLyric(context);
-    }, [buildLyricContext]);
+        else {
+            selectionRef.current = null;
+            setLyricSelection(null);
+        }
+    };
+
+    const startLyricPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressLyricClick.current = false;
+        cancelLyricPress();
+        const pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, selecting: false };
+        lyricPointer.current = pointer;
+        const line = (event.target as HTMLElement).closest<HTMLElement>("[data-lyric-index]");
+        if (!line) return;
+        const index = Number(line.dataset.lyricIndex);
+        const container = event.currentTarget;
+        const capturePointer = event.pointerType === "mouse";
+        pressTimer.current = setTimeout(() => {
+            if (lyricPointer.current !== pointer || pointer.moved) return;
+            cancelLyricTap();
+            pointer.selecting = true;
+            suppressLyricClick.current = true;
+            if (capturePointer) container.setPointerCapture(pointer.id);
+            selectionRef.current = [index, index];
+            setLyricSelection([index, index]);
+            setSelectedLyric(null);
+        }, 420);
+    };
+
+    const moveLyricPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+        const pointer = lyricPointer.current;
+        if (!pointer || pointer.id !== event.pointerId) return;
+        if (pointer.selecting && selectionRef.current) {
+            const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-lyric-index]");
+            if (!hit || !event.currentTarget.contains(hit)) return;
+            const range: [number, number] = [selectionRef.current[0], Number(hit.dataset.lyricIndex)];
+            selectionRef.current = range;
+            setLyricSelection(range);
+            return;
+        }
+        if (!pointer.moved && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 8) {
+            pointer.moved = true;
+            suppressLyricClick.current = true;
+            cancelLyricPress();
+            browseLyrics();
+        }
+    };
+
+    const endLyricPointer = (event: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+        const pointer = lyricPointer.current;
+        if (!pointer || pointer.id !== event.pointerId) return;
+        lyricPointer.current = null;
+        cancelLyricPress();
+        if (pointer.selecting) finishLyricRange();
+        if (cancelled || pointer.moved) {
+            suppressLyricClick.current = true;
+            browseLyrics();
+        }
+    };
 
     const sendSelectedLyric = useCallback(() => {
         if (!selectedLyric) return;
@@ -436,7 +492,6 @@ export default function MusicPlayer() {
     }, [player.currentTrack, isNeteaseTrack, neteaseId, showMusicToast]);
 
     const track = player.currentTrack;
-    const waveBars = useMemo(() => waveHeights(track?.id || "lumen"), [track?.id]);
 
     const getAdjacentTrack = (direction: "prev" | "next") => {
         if (player.queue.length === 0 || !player.currentTrack) return null;
@@ -489,14 +544,12 @@ export default function MusicPlayer() {
 
     if (!track) return null;
 
-    const hasLyrics = parsedLyrics.current.length > 0;
+    const hasLyrics = lyrics.length > 0;
     const modeInfo = PLAY_MODE_ICONS[player.playMode];
-    const activeLyricText = activeLyricIdx >= 0 ? parsedLyrics.current[activeLyricIdx]?.text : "";
+    const activeLyricText = activeLyricIdx >= 0 ? lyrics[activeLyricIdx]?.text : "";
     const customBg = playerBgStyle(bgCfg, musicTheme.resolved);
     const ambientVars = {
-        "--mp-c1": palette[0],
-        "--mp-c2": palette[1],
-        "--mp-c3": palette[2],
+        "--mp-cover-tone": palette[0],
         ...(customBg || {}),
     } as React.CSSProperties;
 
@@ -515,18 +568,7 @@ export default function MusicPlayer() {
                 </div>
             )}
 
-            {/* Ambient flowing background tinted by cover colors (hidden on custom bg) */}
-            <div className="mp-ambient" aria-hidden="true">
-                {!customBg && (
-                    <>
-                        <i className="mp-blob mp-blob-1" />
-                        <i className="mp-blob mp-blob-2" />
-                        <i className="mp-blob mp-blob-3" />
-                    </>
-                )}
-                <span className="mp-grain" />
-                <span className="mp-vignette" />
-            </div>
+            {!customBg && coverUrl && <div className="mp-cover-tint" aria-hidden="true" />}
 
             {/* Header */}
             <div className="mp-top">
@@ -536,7 +578,7 @@ export default function MusicPlayer() {
                     </svg>
                 </button>
                 <div className="mp-titles">
-                    <div className="mp-song" {...(view === "lyrics" ? { "data-glow": "" } : {})}><MusicMarquee text={track.title} /></div>
+                    <div className="mp-song"><MusicMarquee text={track.title} /></div>
                     <button className="mp-artist" onClick={openArtistPage}>
                         {track.artist || "未知歌手"}
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m9 5 7 7-7 7" /></svg>
@@ -568,60 +610,23 @@ export default function MusicPlayer() {
             {/* Body — cover / vinyl / glow lyrics */}
             <div className="mp-body">
                 {view === "lyrics" ? (
-                    <div
-                        className="mp-lyrics-wrap"
-                        // 选中歌词时不切回封面：那一下点击多半是想调整/确认选择，
-                        // 把界面切走会让人以为选择丢了。取消选择用下面的按钮。
-                        onClick={() => { if (!lyricSelection) setView("cover"); }}
-                    >
-                        {hasLyrics ? (
-                            <div
-                                className="mp-lyrics"
-                                ref={lyricsContainerRef}
-                                // 长按进入选句、拖动扩展范围、松手完成。
-                                // 不动点击：点击仍是 seek（由行上的 onClick 处理），
-                                // 长按取消时也不会误触发 seek。
-                                onPointerDown={(event) => {
-                                    if (event.button !== 0) return;
-                                    const idx = lyricIndexFromPoint(event.clientY);
-                                    if (idx < 0) return;
-                                    cancelLyricPress();
-                                    lyricPressRef.current = {
-                                        index: idx,
-                                        timer: setTimeout(() => {
-                                            lyricDragRef.current = true;
-                                            selectionRef.current = [idx, idx];
-                                            setLyricSelection([idx, idx]);
-                                            setSelectedLyric(null);
-                                        }, 420),
-                                    };
-                                }}
-                                onPointerMove={(event) => {
-                                    if (!lyricDragRef.current || !selectionRef.current) return;
-                                    const idx = lyricIndexFromPoint(event.clientY);
-                                    if (idx < 0) return;
-                                    const anchor = selectionRef.current[0];
-                                    const next: [number, number] = [anchor, idx];
-                                    selectionRef.current = next;
-                                    setLyricSelection(next);
-                                }}
-                                onPointerUp={() => {
-                                    cancelLyricPress();
-                                    if (lyricDragRef.current) {
-                                        lyricDragRef.current = false;
-                                        finishLyricRange();
-                                    }
-                                }}
-                                onPointerCancel={() => {
-                                    cancelLyricPress();
-                                    lyricDragRef.current = false;
-                                }}
-                                onLostPointerCapture={() => {
-                                    cancelLyricPress();
-                                    lyricDragRef.current = false;
-                                }}
-                            >
-                                {parsedLyrics.current.map((line, i) => {
+                    <div className="mp-lyrics-wrap">
+                        <div
+                            className={hasLyrics ? "mp-lyrics" : "mp-lyrics mp-lyrics-empty"}
+                            ref={lyricsContainerRef}
+                            onClick={handleLyricTap}
+                            onPointerDown={startLyricPointer}
+                            onPointerMove={moveLyricPointer}
+                            onPointerUp={endLyricPointer}
+                            onPointerLeave={event => { if (!lyricPointer.current?.selecting) endLyricPointer(event, true); }}
+                            onPointerCancel={event => endLyricPointer(event, true)}
+                            onLostPointerCapture={event => { if (event.target === event.currentTarget) endLyricPointer(event, true); }}
+                            onWheel={browseLyrics}
+                            onKeyDown={event => {
+                                if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) browseLyrics();
+                            }}
+                        >
+                            {hasLyrics ? lyrics.map((line, i) => {
                                     const dist = Math.abs(i - activeLyricIdx);
                                     // 选中态：范围两端与中间用不同标记，方便看清选了哪几句
                                     const inSelection = lyricSelection
@@ -629,24 +634,22 @@ export default function MusicPlayer() {
                                         : false;
                                     const isEdge = lyricSelection ? i === lyricSelection[0] || i === lyricSelection[1] : false;
                                     return (
-                                        <div
+                                        <button
+                                            type="button"
                                             key={i}
                                             className="mp-lyric-line"
+                                            data-lyric-index={i}
+                                            aria-label={`跳到 ${lyricTimestamp(line.time)} · ${line.text}`}
+                                            aria-current={i === activeLyricIdx ? "true" : undefined}
                                             {...(i === activeLyricIdx ? { "data-active": "" } : dist === 1 ? { "data-near": "" } : {})}
                                             {...(inSelection ? { "data-selected": "" } : {})}
                                             {...(isEdge ? { "data-selected-edge": "" } : {})}
-                                            onClick={(e) => handleLyricClick(i, e)}
                                         >
-                                            {line.text || " "}
-                                        </div>
+                                            {line.text}
+                                        </button>
                                     );
-                                })}
-                            </div>
-                        ) : (
-                            <div className="mp-lyrics mp-lyrics-empty">
-                                <div className="mp-lyric-line" data-active="">暂无歌词</div>
-                            </div>
-                        )}
+                                }) : <p className="mp-lyric-line">暂无歌词</p>}
+                        </div>
                         {/* 选句后的操作条：先给一张歌词卡预览，确认无误再分享。
                             做成"先预览后发送"而不是直接发，是因为拖选很容易多选一句或少选一句，
                             发出去就收不回来了。 */}
@@ -716,33 +719,63 @@ export default function MusicPlayer() {
                                 </div>
                             )}
                         </div>
-                        <div className="mp-lyric-peek">
-                            {activeLyricText ? (
-                                <>「{activeLyricText}」<span>点击查看歌词</span></>
-                            ) : hasLyrics ? (
-                                <span>点击查看歌词</span>
-                            ) : null}
-                        </div>
+                        {activeLyricText && <div className="mp-lyric-peek">「{activeLyricText}」</div>}
                     </div>
                 )}
             </div>
 
-            {/* Waveform progress */}
+            <div className="mp-view-tools">
+                <button className="music-player-lyrics-toggle" type="button" onClick={() => setView(view === "cover" ? "lyrics" : "cover")}>
+                    {view === "cover" ? <ListMusic size={18} aria-hidden="true" /> : <CoverIcon size={17} aria-hidden="true" />}
+                    {view === "cover" ? "查看歌词" : "返回封面"}
+                </button>
+                {view === "lyrics" && manualLyrics && !lyricSelection && <button className="music-player-lyrics-toggle" type="button" onClick={followLyrics}>恢复跟随</button>}
+            </div>
+
             <div className="mp-progress-area">
-                <div
-                    ref={progressRef}
-                    className="mp-wave"
-                    onPointerDown={handleProgressDown}
-                    onPointerMove={handleProgressMove}
-                    onPointerUp={handleProgressUp}
-                    onPointerCancel={handleProgressUp}
-                >
-                    {waveBars.map((h, i) => {
-                        const lit = (i + 0.5) / WAVE_BAR_COUNT <= progress;
-                        const head = Math.abs((i + 0.5) / WAVE_BAR_COUNT - progress) < 0.5 / WAVE_BAR_COUNT;
-                        return <i key={i} style={{ height: `${h}px` }} {...(head ? { "data-head": "" } : lit ? { "data-lit": "" } : {})} />;
-                    })}
-                </div>
+                <input
+                    className="mp-seek"
+                    type="range"
+                    aria-label="播放进度"
+                    aria-valuetext={`${formatTime(currentTime)} / ${formatTime(player.duration)}`}
+                    min={0}
+                    max={player.duration > 0 ? player.duration : 1}
+                    value={Math.min(currentTime, player.duration || 0)}
+                    step="any"
+                    disabled={player.duration <= 0}
+                    style={{ "--mp-progress": `${Math.min(1, Math.max(0, progress)) * 100}%` } as React.CSSProperties}
+                    onPointerDown={event => {
+                        if (!event.isPrimary || event.button !== 0) return;
+                        event.preventDefault();
+                        event.currentTarget.focus();
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        seekPointer.current = event.pointerId;
+                        setDragTime(seekAtPointer(event.currentTarget, event.clientX));
+                    }}
+                    onPointerMove={event => {
+                        if (seekPointer.current === event.pointerId) setDragTime(seekAtPointer(event.currentTarget, event.clientX));
+                    }}
+                    onPointerUp={event => {
+                        if (seekPointer.current !== event.pointerId) return;
+                        seekPointer.current = null;
+                        setDragTime(null);
+                        player.seek(seekAtPointer(event.currentTarget, event.clientX));
+                    }}
+                    onPointerCancel={() => { seekPointer.current = null; setDragTime(null); }}
+                    onLostPointerCapture={() => { seekPointer.current = null; setDragTime(null); }}
+                    onChange={event => { if (seekPointer.current === null) player.seek(event.currentTarget.valueAsNumber); }}
+                    onKeyDown={event => {
+                        const moves: Record<string, number> = {
+                            ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5,
+                            PageDown: -player.duration / 10, PageUp: player.duration / 10,
+                        };
+                        const next = event.key === "Home" ? 0 : event.key === "End" ? player.duration
+                            : Object.hasOwn(moves, event.key) ? currentTime + moves[event.key] : undefined;
+                        if (next === undefined) return;
+                        event.preventDefault();
+                        player.seek(Math.max(0, Math.min(player.duration, next)));
+                    }}
+                />
                 <div className="mp-times">
                     <span>{formatTime(currentTime)}</span>
                     <span>{formatTime(player.duration)}</span>
@@ -754,12 +787,12 @@ export default function MusicPlayer() {
                 <button className="music-player-ctrl-btn mp-ctrl-side" onClick={cyclePlayMode} title={modeInfo.label}>
                     <svg width="20" height="20" viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: modeInfo.svg }} />
                 </button>
-                <button className="music-player-ctrl-btn mp-ctrl" onClick={handlePrev}>
+                <button className="music-player-ctrl-btn mp-ctrl" aria-label="上一首" onClick={handlePrev}>
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z" />
                     </svg>
                 </button>
-                <button className="music-player-ctrl-btn mp-ctrl-play" onClick={player.togglePlay}>
+                <button className="music-player-ctrl-btn mp-ctrl-play" aria-label={player.isPlaying ? "暂停" : "播放"} onClick={player.togglePlay}>
                     {player.isPlaying ? (
                         <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M6 4h4v16H6zm8 0h4v16h-4z" />
@@ -770,7 +803,7 @@ export default function MusicPlayer() {
                         </svg>
                     )}
                 </button>
-                <button className="music-player-ctrl-btn mp-ctrl" onClick={handleNext}>
+                <button className="music-player-ctrl-btn mp-ctrl" aria-label="下一首" onClick={handleNext}>
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M6 18l8.5-6L6 6v12zm8.5 0h2V6h-2v12z" />
                     </svg>

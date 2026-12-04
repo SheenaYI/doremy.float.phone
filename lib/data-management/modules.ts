@@ -291,6 +291,7 @@ const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
           "music_track_playlist_map_v1",
           "music-playlists-cache",
           "music-theme-mode-v1",
+          "music-lyric-follow-delay-v1",
           "listening-stats-v1",
           "listening-playlists-v1",
           "music-recommend-daily",
