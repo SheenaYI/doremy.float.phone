@@ -151,9 +151,14 @@ class MainActivity : AppCompatActivity() {
         val uri: Uri?,
         val file: File?,
         val stream: OutputStream,
+        val destination: File?,
+        val expectedBytes: Long?,
+        var failed: Boolean = false,
         var bytes: Long = 0L,
     )
     private val chunkedFileWrites = ConcurrentHashMap<String, ChunkedFileWrite>()
+    private val fileWriteLifecycle = Any()
+    private var acceptingFileWrites = true
     private var recoveryOverlay: View? = null
     private var recoveryBoot = false
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -377,7 +382,7 @@ class MainActivity : AppCompatActivity() {
                 setPadding(0, 12, 0, 10)
             })
             panel.addView(TextView(this).apply {
-                text = detail + "\n\n你可以先复制诊断摘要反馈问题，或尝试重新加载。此页面不会清除聊天、角色记忆或应用数据。"
+                text = detail + "\n\n你可以先复制诊断摘要反馈问题，或尝试重新加载。此页面不会清除聊天、角色记忆或应用数据。请勿通过卸载或清除应用数据来恢复。"
                 textSize = 14f
                 setTextColor(android.graphics.Color.DKGRAY)
                 setPadding(0, 0, 0, 18)
@@ -1509,6 +1514,11 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
             runCatching { webView.stopLoading() }
             runCatching { webView.destroy() }
         }
+        val unfinishedWrites = synchronized(fileWriteLifecycle) {
+            acceptingFileWrites = false
+            chunkedFileWrites.keys.toList()
+        }
+        unfinishedWrites.forEach { cancelFileWrite(it) }
         runCatching { sharedVideoExecutor.shutdownNow() }
         super.onDestroy()
     }
@@ -2380,52 +2390,20 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
             }
         }
 
-        /**
-         * 把 base64 内容写入公共「下载」目录（导出备份、导出数据用）。
-         *
-         * 为什么必须走这里：网页导出走的是 blob: + a[download]，而 WebView 的
-         * DownloadListener 拿到 blob: 时 DownloadManager 取不到内存地址，
-         * 页面上既没落盘也没有任何提示。所以页面把内容 base64 交给壳来落盘。
-         * Android 10+ 走 MediaStore 不需要任何权限；8/9 需要 WRITE_EXTERNAL_STORAGE
-         * （Manifest 里已用 maxSdkVersion=28 限定）。
-         * 返回是否写入成功；文件名里的非法字符会被替换，避免路径穿越。
-         */
+        /** Compatibility for older pages that still send single small files. */
         @JavascriptInterface
         fun saveBase64File(fileName: String, base64: String): Boolean {
-            // 保存到公共下载目录是用户主动动作；不再被“可信页面”门禁挡住，
-            // 否则保存图片会只返回 false，而网页只能看到“原生保存接口失败”。
-            return runCatching {
-            val safeName = fileName
-                .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                .trim()
-                .ifBlank { "download" }
-                .take(120)
-            val bytes = Base64.decode(base64, Base64.DEFAULT)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
-                    put(MediaStore.Downloads.MIME_TYPE, guessMimeType(safeName))
-                    put(MediaStore.Downloads.IS_PENDING, 1)
+            if (base64.length > 5_592_408) return false
+            val token = openFileWrite(fileName, if (base64.isEmpty()) 0L else null)
+            if (token.isEmpty()) return false
+            try {
+                for (part in base64.chunked(256 * 1024)) {
+                    if (!appendChunkedFile(token, part)) return false
                 }
-                val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                    ?: return@runCatching false
-                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    ?: return@runCatching false
-                values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                contentResolver.update(uri, values, null, null)
-            } else {
-                @Suppress("DEPRECATION")
-                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                if (!dir.exists()) dir.mkdirs()
-                FileOutputStream(File(dir, safeName)).use { it.write(bytes) }
+                return finishChunkedFile(token)
+            } finally {
+                cancelFileWrite(token)
             }
-            true
-            }.onFailure { error ->
-                synchronized(webConsoleLogs) {
-                    webConsoleLogs.add("saveBase64File failed: " + (error.message ?: error.javaClass.simpleName))
-                }
-            }.getOrDefault(false)
         }
 
         /** 原生剪贴板兜底：WebView 的 navigator.clipboard 在部分机型会静默失败。 */
@@ -2441,15 +2419,19 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
          * 这样不用把整个备份文件序列化成一个巨大的 Base64 字符串，避免 WebView OOM。
          */
         @JavascriptInterface
-        fun beginChunkedFile(fileName: String): String {
-            val safeName = fileName
-                .replace(Regex("[\\/:*?\"<>|]"), "_")
-                .trim()
-                .ifBlank { "download" }
-                .take(120)
+        fun beginChunkedFile(fileName: String): String = openFileWrite(fileName, null)
+
+        @JavascriptInterface
+        fun beginChunkedFileV2(fileName: String, expectedBytes: Long): String =
+            if (expectedBytes >= 0L) openFileWrite(fileName, expectedBytes) else ""
+
+        private fun openFileWrite(fileName: String, expectedBytes: Long?): String {
+            if (!isTrustedShellPage()) return ""
+            val safeName = fileName.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "_").trim().take(120)
+                .takeUnless { it.isBlank() || it == "." || it == ".." } ?: "download"
             return runCatching {
                 val token = UUID.randomUUID().toString()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val session = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                         put(MediaStore.Downloads.MIME_TYPE, guessMimeType(safeName))
@@ -2457,58 +2439,78 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
                     }
                     val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                         ?: return@runCatching ""
-                    val stream = contentResolver.openOutputStream(uri)
-                        ?: run { contentResolver.delete(uri, null, null); return@runCatching "" }
-                    chunkedFileWrites[token] = ChunkedFileWrite(uri, null, stream)
+                    try {
+                        val stream = contentResolver.openOutputStream(uri) ?: error("Cannot open download")
+                        ChunkedFileWrite(uri, null, stream, null, expectedBytes)
+                    } catch (error: Exception) {
+                        runCatching { contentResolver.delete(uri, null, null) }
+                        throw error
+                    }
                 } else {
                     @Suppress("DEPRECATION")
                     val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    if (!dir.exists()) dir.mkdirs()
-                    val file = File(dir, safeName)
-                    chunkedFileWrites[token] = ChunkedFileWrite(null, file, FileOutputStream(file))
+                    if (!dir.isDirectory && !dir.mkdirs()) return@runCatching ""
+                    val temporary = File.createTempFile(".float-download-", ".part", dir)
+                    try {
+                        ChunkedFileWrite(null, temporary, FileOutputStream(temporary), File(dir, safeName), expectedBytes)
+                    } catch (error: Exception) {
+                        temporary.delete()
+                        throw error
+                    }
                 }
-                token
+                synchronized(fileWriteLifecycle) {
+                    if (!acceptingFileWrites) {
+                        discardFileWrite(session)
+                        ""
+                    } else {
+                        chunkedFileWrites[token] = session
+                        token
+                    }
+                }
             }.getOrDefault("")
         }
 
         @JavascriptInterface
         fun appendChunkedFile(token: String, base64: String): Boolean {
+            if (base64.isEmpty() || base64.length > 350_000) return false
             val session = chunkedFileWrites[token] ?: return false
-            return runCatching {
-                val bytes = Base64.decode(base64, Base64.DEFAULT)
-                synchronized(session) {
+            return synchronized(session) {
+                if (session.failed || chunkedFileWrites[token] !== session) return@synchronized false
+                runCatching {
+                    val bytes = Base64.decode(base64, Base64.DEFAULT)
+                    val limit = session.expectedBytes ?: Long.MAX_VALUE
+                    check(bytes.isNotEmpty() && bytes.size.toLong() <= limit - session.bytes)
                     session.stream.write(bytes)
                     session.bytes += bytes.size
+                    true
+                }.getOrElse {
+                    session.failed = true
+                    false
                 }
-                true
-            }.getOrDefault(false)
+            }
         }
 
         @JavascriptInterface
         fun finishChunkedFile(token: String): Boolean {
             val session = chunkedFileWrites.remove(token) ?: return false
-            return runCatching {
-                synchronized(session) { session.stream.flush(); session.stream.close() }
-                if (session.bytes <= 0L) throw IllegalStateException("没有写入任何字节")
-                val uri = session.uri
-                if (uri != null) {
-                    val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
-                    contentResolver.update(uri, values, null, null)
-                }
-                true
-            }.onFailure {
-                session.uri?.let { uri -> runCatching { contentResolver.delete(uri, null, null) } }
-                session.file?.delete()
-            }.getOrDefault(false)
+            return synchronized(session) {
+                runCatching {
+                    check(!session.failed && (session.expectedBytes?.let { session.bytes == it } ?: (session.bytes > 0)))
+                    session.stream.use { it.flush() }
+                    val uri = session.uri
+                    if (uri != null) {
+                        val values = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                        check(contentResolver.update(uri, values, null, null) == 1)
+                    } else {
+                        publishLegacyDownload(checkNotNull(session.file), checkNotNull(session.destination))
+                    }
+                    true
+                }.onFailure { discardFileWrite(session) }.getOrDefault(false)
+            }
         }
 
         @JavascriptInterface
-        fun abortChunkedFile(token: String) {
-            val session = chunkedFileWrites.remove(token) ?: return
-            runCatching { synchronized(session) { session.stream.close() } }
-            session.uri?.let { uri -> runCatching { contentResolver.delete(uri, null, null) } }
-            session.file?.delete()
-        }
+        fun abortChunkedFile(token: String) = cancelFileWrite(token)
 
         /**
          * 打开另一个 App（桌宠联动用）。给出目标包名；可选的 dataUrl 会作为
@@ -2545,6 +2547,31 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
             true
             }.getOrDefault(false)
         }
+    }
+
+    private fun publishLegacyDownload(temporary: File, destination: File) {
+        for (index in 0..999) {
+            val suffix = if (destination.extension.isEmpty()) "" else "." + destination.extension
+            val output = if (index == 0) destination else File(destination.parentFile, "${destination.nameWithoutExtension} ($index)$suffix")
+            try {
+                java.nio.file.Files.move(temporary.toPath(), output.toPath())
+                return
+            } catch (_: java.nio.file.FileAlreadyExistsException) {
+                // Preserve the existing download and try the next filename.
+            }
+        }
+        error("No available filename")
+    }
+
+    private fun discardFileWrite(session: ChunkedFileWrite) {
+        runCatching { session.stream.close() }
+        session.uri?.let { uri -> runCatching { contentResolver.delete(uri, null, null) } }
+        session.file?.delete()
+    }
+
+    private fun cancelFileWrite(token: String) {
+        val session = chunkedFileWrites.remove(token) ?: return
+        synchronized(session) { discardFileWrite(session) }
     }
 
     /**

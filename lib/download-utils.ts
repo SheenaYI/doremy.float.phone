@@ -8,6 +8,12 @@ const FLOAT_SHELL_UA_MARK = "FloatShell/";
 
 /** 壳暴露的原生桥（能力按需特性检测，非壳环境为 undefined）。 */
 type FloatShellBridge = {
+    getDiagnosticsSnapshot?: () => string;
+    beginChunkedFile?: (fileName: string) => string;
+    beginChunkedFileV2?: (fileName: string, expectedBytes: number) => string;
+    appendChunkedFile?: (token: string, base64: string) => boolean;
+    finishChunkedFile?: (token: string) => boolean;
+    abortChunkedFile?: (token: string) => void;
     saveBase64File?: (fileName: string, base64: string) => boolean;
     openUrl?: (url: string) => boolean;
     launchExternalApp?: (packageName: string, dataUrl: string) => boolean;
@@ -102,23 +108,57 @@ export async function downloadFile(blob: Blob, filename: string, options: Downlo
         throw new Error("当前浏览器没有成功打开系统分享，请在 Safari 中重试，或导出轻量备份后再试。");
     }
 
-    // 壳环境：blob: + a[download] 在 WebView 里不会落盘（DownloadManager 取不到内存地址），
-    // 必须把内容 base64 交给壳从 MediaStore 写进公共「下载」目录。落盘失败再退回浏览器做法。
-    const shell = readFloatShellBridge();
-    if (shell?.saveBase64File) {
-        try {
-            const base64 = await blobToBase64(blob);
-            if (shell.saveBase64File(filename, base64)) {
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+        const shell = readFloatShellBridge();
+        if (shell?.appendChunkedFile && shell.finishChunkedFile && shell.abortChunkedFile &&
+            (shell.beginChunkedFileV2 || supportsLegacyPendingDownloads(shell))) {
+            const token = shell.beginChunkedFileV2
+                ? shell.beginChunkedFileV2(filename, blob.size)
+                : shell.beginChunkedFile!(filename);
+            if (!token) throw new Error("无法创建下载文件，请检查储存空间和下载权限。");
+            let saved = false;
+            try {
+                for (let offset = 0; offset < blob.size; offset += 256 * 1024) {
+                    const part = blob.slice(offset, offset + 256 * 1024);
+                    if (!shell.appendChunkedFile(token, await blobToBase64(part))) {
+                        throw new Error("保存中断，已有备份不受影响。请检查储存空间后重试。");
+                    }
+                }
+                saved = shell.finishChunkedFile(token);
+                if (!saved) throw new Error("下载文件未完整保存，请重试。");
                 return;
+            } finally {
+                if (!saved) {
+                    try { shell.abortChunkedFile(token); } catch { /* The bridge may already be gone. */ }
+                }
             }
-        } catch {
-            // 交给下面的浏览器兜底路径
         }
+        if (shell || (typeof navigator !== "undefined" && navigator.userAgent.includes(FLOAT_SHELL_UA_MARK))) {
+            // Also keep the serialized request under the secure bridge's 8 MB character cap.
+            if (!shell?.saveBase64File || blob.size > 4 * 1024 * 1024) {
+                throw new Error("当前 Android 壳无法安全保存此文件。请覆盖升级小手机壳，或使用较小的备份。已有数据不受影响。");
+            }
+            if (!shell.saveBase64File(filename, await blobToBase64(blob))) {
+                throw new Error("原生保存失败，请检查储存空间或升级小手机壳。");
+            }
+            return;
+        }
+        anchorDownload();
+    } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+}
 
-    anchorDownload();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+// Older shells already have a chunk bridge. Only use it on Android 10+ where
+// it stages output in MediaStore instead of opening the final filename directly.
+function supportsLegacyPendingDownloads(shell: FloatShellBridge): boolean {
+    if (!shell.beginChunkedFile || !shell.getDiagnosticsSnapshot) return false;
+    try {
+        const info = JSON.parse(shell.getDiagnosticsSnapshot());
+        return Number.isInteger(info?.sdkInt) && info.sdkInt >= 29;
+    } catch {
+        return false;
+    }
 }
 
 /** Blob → 纯 base64（去掉 data URL 前缀），供壳的 saveBase64File 使用。 */
