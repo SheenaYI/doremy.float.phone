@@ -1,4 +1,6 @@
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { isKvHydrated, kvGet, kvSetLedger, kvUpdateDurable, registerKvMigration } from "./kv-db";
+import { emptyFinance, INVESTMENT_CATEGORY, moveFinanceCash, placeFinanceTrade } from "./finance-ledger";
+import type { MarketQuote } from "./finance-market";
 import type { WalletAccountType, WalletCard, WalletPaymentInput, WalletPaymentResult, WalletState, WalletTransaction } from "./wallet-types";
 
 const WALLET_STATE_KEY = "ai_phone_wallet_state_v1";
@@ -114,6 +116,7 @@ function normalizeWalletState(state: WalletState): WalletState {
   const defaultCardId = cards.some(card => card.id === state.defaultCardId) ? state.defaultCardId : cards[0].id;
   return {
     balance: normalizeMoney(state.balance),
+    investment: state.investment,
     cards: cards.map(card => ({
       ...card,
       isDefault: card.id === defaultCardId,
@@ -166,11 +169,26 @@ function migrateLegacyParsedState(parsed: Record<string, unknown>): WalletState 
   const defaultCardId = cleanText(parsed.defaultCardId, 120);
   return normalizeWalletState({
     balance,
+    investment: readInvestment(parsed.investment),
     cards: normalizedCards,
     transactions,
     defaultCardId: normalizedCards.some(card => card.id === defaultCardId) ? defaultCardId : normalizedCards[0].id,
     updatedAt: cleanText(parsed.updatedAt, 80) || now,
   });
+}
+
+function readInvestment(value: unknown): WalletState["investment"] {
+  if (value === undefined) return undefined;
+  const account = value as WalletState["investment"];
+  if (!account || !Number.isSafeInteger(account.cashCents) || account.cashCents < 0 ||
+      !Array.isArray(account.entries) || !Array.isArray(account.positions)) {
+    throw new Error("投资账本暂无法读取");
+  }
+  return account;
+}
+
+function announceWallet(state: WalletState) {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(WALLET_UPDATED_EVENT, { detail: state }));
 }
 
 export function loadWalletState(): WalletState {
@@ -187,19 +205,63 @@ export function loadWalletState(): WalletState {
     if (!("balance" in parsed) || next.cards.length === 0) saveWalletState(next);
     return next;
   } catch {
-    const next = createDefaultWalletState();
-    saveWalletState(next);
-    return next;
+    // Leave unreadable account data intact for restore/recovery.
+    return { ...createDefaultWalletState(), balance: 0, transactions: [] };
   }
 }
 
 export function saveWalletState(state: WalletState): WalletState {
   const next = normalizeWalletState({ ...state, updatedAt: new Date().toISOString() });
-  kvSet(WALLET_STATE_KEY, JSON.stringify(next));
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(WALLET_UPDATED_EVENT, { detail: next }));
-  }
+  kvSetLedger(WALLET_STATE_KEY, JSON.stringify(next), () => {
+    announceWallet(loadWalletState());
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("app-global-notice", { detail: { kind: "error", message: "钱包写入未完成，请核对最新余额后重试。" } }));
+    }
+  });
+  announceWallet(next);
   return next;
+}
+
+async function changeInvestment(update: (wallet: WalletState) => WalletState) {
+  if (!isKvHydrated()) throw new Error("钱包正在读取，请稍后再试");
+  const value = await kvUpdateDurable(WALLET_STATE_KEY, raw => {
+    const current = raw ? migrateLegacyParsedState(JSON.parse(raw)) : createDefaultWalletState();
+    const next = update(current);
+    return next === current ? raw : JSON.stringify(normalizeWalletState({ ...next, updatedAt: new Date().toISOString() }));
+  });
+  if (value === null) throw new Error("无法保存投资账本");
+  const state = migrateLegacyParsedState(JSON.parse(value));
+  announceWallet(state);
+  return state;
+}
+
+export function transferWalletInvestment(input: { id: string; direction: "deposit" | "withdraw"; cents: number }) {
+  return changeInvestment(wallet => {
+    const current = wallet.investment ?? emptyFinance();
+    const at = new Date().toISOString();
+    const investment = moveFinanceCash(current, input.direction, input.cents, input.id, at);
+    if (investment === current) return wallet;
+    const depositing = input.direction === "deposit";
+    const delta = depositing ? -input.cents : input.cents;
+    const nextCents = Math.round(wallet.balance * 100) + delta;
+    if (nextCents < 0) throw new Error("钱包可用余额不足");
+    if (!Number.isSafeInteger(nextCents)) throw new Error("钱包余额超出可记录范围");
+    const balance = nextCents / 100;
+    const transaction: WalletTransaction = {
+      id: input.id, relatedOrderId: input.id, cardId: WALLET_BALANCE_ACCOUNT_ID, accountType: "balance",
+      title: depositing ? "转入投资账户" : "投资账户转回钱包", kind: depositing ? "transfer_out" : "transfer_in",
+      category: INVESTMENT_CATEGORY, detail: "钱包余额与投资现金互转", amount: delta / 100, balanceAfter: balance, createdAt: at,
+    };
+    return { ...wallet, balance, investment, transactions: [transaction, ...wallet.transactions] };
+  });
+}
+
+export function tradeWalletInvestment(order: { id: string; side: "buy" | "sell"; shares: number; quote: MarketQuote; fetchedAt: number }) {
+  return changeInvestment(wallet => {
+    const current = wallet.investment ?? emptyFinance();
+    const investment = placeFinanceTrade(current, order);
+    return investment === current ? wallet : { ...wallet, investment };
+  });
 }
 
 export function formatWalletAmount(amount: number): string {

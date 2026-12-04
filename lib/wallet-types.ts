@@ -1,3 +1,5 @@
+import type { FinanceAccount } from "./finance-ledger";
+
 export type WalletCardStyle = "obsidian" | "graphite" | "silver";
 
 export type WalletCard = {
@@ -34,6 +36,7 @@ export type WalletTransaction = {
 
 export type WalletState = {
   balance: number;
+  investment?: FinanceAccount;
   cards: WalletCard[];
   transactions: WalletTransaction[];
   defaultCardId: string;

@@ -33,6 +33,7 @@ const DiaryApp = dynamic(() => loadAppModule("@/components/diary/diary-app", () 
 const XiaohongshuApp = dynamic(() => loadAppModule("@/components/xiaohongshu/xiaohongshu-app", () => import("@/components/xiaohongshu/xiaohongshu-app")).then(m => m.XiaohongshuApp));
 const StoryApp = dynamic(() => loadAppModule("@/components/story/story-app", () => import("@/components/story/story-app")).then(m => m.StoryApp));
 const HealthApp = dynamic(() => import("./health/health-app"));
+const FinanceApp = dynamic(() => import("./finance/finance-app"));
 const LivingApp = dynamic(() => import("./living/living-app"));
 const MemoArchiveApp = dynamic(() => loadAppModule("./memo-archive-app", () => import("./memo-archive-app")).then(m => m.MemoArchiveApp));
 const ArchiveRoomApp = dynamic(() => loadAppModule("./archive-room-app", () => import("./archive-room-app")).then(m => m.ArchiveRoomApp));
@@ -1175,6 +1176,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const [notice, setNotice] = useState<string | null>(null);
   const [healthSettingsPage, setHealthSettingsPage] = useState<"api" | "data">();
   const [activeApp, setActiveApp] = useState<DesktopIconId | null>(null);
+  const [financeTab, setFinanceTab] = useState<"market" | "account">("market");
   const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
   // 自定义 APP 桌面图标样式偏好（global = 忽略上传图标走全局效果）
   const [customAppIconStyles, setCustomAppIconStyles] = useState<Record<string, CustomAppIconStyle>>({});
@@ -2473,6 +2475,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
     if (builtinIconId === "resources") setResourcesInitialPage("main");
     if (builtinIconId === "chat") setChatInitSessionId(null);
+    if (builtinIconId === "finance") setFinanceTab("market");
     setActiveApp(builtinIconId);
   }
 
@@ -4246,7 +4249,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       );
     }
 
-    if (activeApp === "wallet") return <WalletApp onClose={() => setActiveApp(null)} />;
+    if (activeApp === "finance") return <FinanceApp initialTab={financeTab} onClose={() => setActiveApp(null)} onWallet={() => setActiveApp("wallet")} />;
+    if (activeApp === "wallet") return <WalletApp onClose={() => setActiveApp(null)} onFinance={() => { setFinanceTab("account"); setActiveApp("finance"); }} />;
 
     if (activeApp === "chat") {
       return (

@@ -217,6 +217,43 @@ export async function kvSetAsync(key: string, value: string): Promise<void> {
     }
 }
 
+// Ledger writes only publish the new value after the transaction completes.
+export async function kvUpdateDurable(key: string, update: (stored: string | null) => string | null) {
+    const value = await kvDb.transaction("rw", kvDb.entries, async () => {
+        const stored = (await kvDb.entries.get(key))?.value ?? null;
+        const next = update(stored);
+        if (next !== null && next !== stored) await kvDb.entries.put({ key, value: next });
+        return next;
+    });
+    if (value !== null) {
+        _cache.set(key, value);
+        removeLegacyLocalStorageKey(key);
+    }
+    return value;
+}
+
+// Existing synchronous ledger callers can keep optimistic reads without overwriting
+// a newer balance committed in a different tab or by a durable operation.
+export function kvSetLedger(key: string, value: string, onRollback: () => void) {
+    const expected = kvGet(key);
+    _cache.set(key, value);
+    void kvDb.transaction("rw", kvDb.entries, async () => {
+        const stored = (await kvDb.entries.get(key))?.value ?? null;
+        if (stored !== expected) throw new Error("Ledger was changed by another operation");
+        await kvDb.entries.put({ key, value });
+    }).then(() => removeLegacyLocalStorageKey(key)).catch(async () => {
+        if (kvGet(key) === value) {
+            const stored = await kvDb.entries.get(key).catch(() => undefined);
+            if (kvGet(key) === value) {
+                const fallback = stored?.value ?? expected;
+                if (fallback === null) _cache.delete(key);
+                else _cache.set(key, fallback);
+            }
+        }
+        onRollback();
+    });
+}
+
 // ── Delete ──
 export function kvRemove(key: string): void {
     _cache.delete(key);

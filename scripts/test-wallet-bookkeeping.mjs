@@ -32,9 +32,12 @@ const CustomEventMock = class CustomEvent {
 const kv = {
   kvGet: key => store.has(key) ? store.get(key) : null,
   kvSet: (key, value) => store.set(key, value),
+  kvSetLedger: (key, value) => store.set(key, value),
   registerKvMigration: () => {},
 };
-const wallet = loadTs("lib/wallet-storage.ts", { "./kv-db": kv }, { window: windowMock, CustomEvent: CustomEventMock });
+const market = loadTs("lib/finance-market.ts", {});
+const finance = loadTs("lib/finance-ledger.ts", { "./finance-market": market });
+const wallet = loadTs("lib/wallet-storage.ts", { "./kv-db": kv, "./finance-ledger": finance }, { window: windowMock, CustomEvent: CustomEventMock });
 
 console.log("== 1. 角色替用户记录钱包收支 ==");
 let result = wallet.recordWalletBookkeeping({

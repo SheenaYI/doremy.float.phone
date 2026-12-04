@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, CirclePlus, Repeat2, Target, Trash2 } from "lucide-react";
 import { loadWalletState, formatWalletAmount } from "@/lib/wallet-storage";
+import { INVESTMENT_CATEGORY } from "@/lib/finance-ledger";
 import {
   addWalletBudget, addWalletRecurringBill, addWalletSavingsGoal, contributeToWalletGoal,
   loadWalletPlanning, removeWalletBudget, removeWalletBill, removeWalletGoal, updateWalletBill,
@@ -19,7 +20,7 @@ const todayInput = () => new Date(Date.now()-new Date().getTimezoneOffset()*6000
 function isInternalWalletTransfer(tx: { category?: string; detail?: string }): boolean {
   const category = String(tx.category || "");
   const detail = String(tx.detail || "");
-  if (["转入", "提现", "银行卡账户"].includes(category)) return true;
+  if (["转入", "提现", "银行卡账户", INVESTMENT_CATEGORY].includes(category)) return true;
   return /转入余额|提现到银行卡|转入账户|转出账户/.test(detail);
 }
 function Panel({children}:{children:React.ReactNode}) { return <section className="wallet-section rounded-2xl p-4">{children}</section>; }
@@ -66,7 +67,7 @@ export function WalletPlanningTabs({tab,onChange}:{tab:WalletPlanningTab;onChang
   const dueBills=state.bills.filter(v=>v.status==="active"||v.status==="overdue").sort((a,b)=>a.nextDueAt.localeCompare(b.nextDueAt));
   const calendarItems=[
     ...dueBills.map(v=>({id:v.id,date:v.nextDueAt,title:v.title,detail:`${v.status==="overdue"?"待处理账单":"周期账单"} · ${money(v.amount)}`,kind:"bill" as const})),
-    ...wallet.transactions.slice(0,100).map(v=>({id:v.id,date:v.createdAt,title:v.title,detail:`${v.amount<0?"支出":"收入"} · ${money(Math.abs(v.amount))}`,kind:"tx" as const})),
+    ...wallet.transactions.slice(0,100).map(v=>({id:v.id,date:v.createdAt,title:v.title,detail:`${v.category===INVESTMENT_CATEGORY?"划转":v.amount<0?"支出":"收入"} · ${money(Math.abs(v.amount))}`,kind:"tx" as const})),
   ].sort((a,b)=>a.date.localeCompare(b.date));
   const calendarMonthKey=monthKey(calendarMonth);
   const calendarDaysInMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
