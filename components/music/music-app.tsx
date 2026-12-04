@@ -2,7 +2,8 @@
 "use client";
 
 import { useMusicTheme, saveMusicThemeMode, loadLyricFollowDelay, saveLyricFollowDelay, MUSIC_LYRIC_FOLLOW_DELAYS, type MusicThemeMode } from "@/lib/music-theme";
-import { Headphones } from "lucide-react";
+import { Disc3, Headphones } from "lucide-react";
+import dynamic from "next/dynamic";
 import privateStyles from "./music-private.module.css";
 import ListeningLibrary from "./listening-library";
 
@@ -36,8 +37,10 @@ import {
     MUSIC_BG_EVENT, type MusicBgConfig, type MusicPlayerBgMode,
 } from "@/lib/music-bg";
 
+const MusicStudio = dynamic(() => import("./music-studio"), { ssr: false });
+
 type Props = { onClose: () => void };
-type TabId = "recommend" | "mine" | "search" | "local" | "together";
+type TabId = "recommend" | "mine" | "search" | "local" | "together" | "studio";
 
 export default function MusicApp({ onClose }: Props) {
     const [tracks, setTracks] = useState<MusicTrack[]>([]);
@@ -313,7 +316,7 @@ export default function MusicApp({ onClose }: Props) {
                     </button>
                 </div>
                 <div className="music-header-title">
-                    {dailyView ? "每日推荐" : activePlaylist && tab === "recommend" ? "歌单详情" : tab === "recommend" ? "发现" : tab === "search" ? "搜索" : tab === "mine" ? "我的" : tab === "together" ? "一起听" : "本地音乐"}
+                    {dailyView ? "每日推荐" : activePlaylist && tab === "recommend" ? "歌单详情" : tab === "recommend" ? "发现" : tab === "search" ? "搜索" : tab === "mine" ? "我的" : tab === "together" ? "一起听" : tab === "studio" ? "私人创作室" : "本地音乐"}
                 </div>
                 <div className="music-header-right">
                     <button className="music-header-action" onClick={() => setShowSettings(true)} title="设置">
@@ -324,11 +327,12 @@ export default function MusicApp({ onClose }: Props) {
                 </div>
             </div>
 
-            {tab !== "together" && tab !== "search" && <nav className={privateStyles.libraryNav} aria-label="音乐库分类">
+            {tab !== "together" && tab !== "search" && tab !== "studio" && <nav className={privateStyles.libraryNav} aria-label="音乐库分类">
                 {hasNetease && <><button aria-pressed={tab === "recommend"} onClick={() => { setTab("recommend"); setActivePlaylist(null); setDailyView(null); }}>发现</button><button aria-pressed={tab === "mine"} onClick={() => { setTab("mine"); setActivePlaylist(null); setDailyView(null); }}>我的歌单</button></>}
                 <button aria-pressed={tab === "local"} onClick={() => { setTab("local"); setActivePlaylist(null); setDailyView(null); }}>本地音乐</button>
             </nav>}
             {tab === "together" && <ListeningLibrary tracks={tracks}/>}
+            {tab === "studio" && <MusicStudio tracks={tracks} playing={player.isPlaying} onPause={player.pause} onLibrary={() => setTab("local")} />}
             {/* Tab content */}
             {tab === "recommend" && hasNetease && (dailyView ? (
                 <DailySongsPage
@@ -465,7 +469,8 @@ export default function MusicApp({ onClose }: Props) {
             {/* Bottom tab bar */}
             <div className="music-tabbar">
                 <button className="music-tabbar-item" data-active={tab === "together" ? "" : undefined} aria-label="一起听" onClick={() => { setTab("together"); setActivePlaylist(null); setDailyView(null); }}><Headphones size={21}/><span>一起听</span></button>
-                <button className="music-tabbar-item" data-active={tab !== "together" && tab !== "search" ? "" : undefined} aria-label="音乐库" onClick={() => { setTab(hasNetease ? "recommend" : "local"); setActivePlaylist(null); setDailyView(null); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>音乐库</span></button>
+                <button className="music-tabbar-item" data-active={tab !== "together" && tab !== "search" && tab !== "studio" ? "" : undefined} aria-label="音乐库" onClick={() => { setTab(hasNetease ? "recommend" : "local"); setActivePlaylist(null); setDailyView(null); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>音乐库</span></button>
+                <button className="music-tabbar-item" data-active={tab === "studio" ? "" : undefined} aria-label="创作室" onClick={() => { setTab("studio"); setActivePlaylist(null); setDailyView(null); }}><Disc3 size={21}/><span>创作室</span></button>
                 {hasNetease && <button className="music-tabbar-item" data-active={tab === "search" ? "" : undefined} aria-label="搜索音乐" onClick={() => { setTab("search"); setActivePlaylist(null); setDailyView(null); }}><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>搜索</span></button>}
             </div>
             </div>

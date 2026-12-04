@@ -3185,6 +3185,14 @@
     text-align: center;
 }
 
+.mp-lyric-line.mp-original-lyrics {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--c-music-text);
+    opacity: 1;
+    font-weight: 500;
+}
+
 button.mp-lyric-line { cursor: pointer; }
 .mp-lyric-line[data-near] { color: var(--c-music-text); opacity: .82; }
 .mp-lyric-line[data-active] {

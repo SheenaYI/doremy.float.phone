@@ -1,6 +1,7 @@
 // lib/music-storage.ts — IndexedDB local music storage (audio blobs + metadata)
 
 import { openIndexedDbAtLeast } from "./idb-open";
+import type { StudioProject, StudioTake } from "./music-studio-types";
 
 export type MusicTrack = {
     id: string;
@@ -10,6 +11,7 @@ export type MusicTrack = {
     duration: number;        // seconds
     coverUrl?: string;       // data URL or blob URL
     lyrics?: string;         // LRC format or plain text
+    source?: "original";
     liked: boolean;
     addedAt: string;         // ISO timestamp
     lastPlayedAt?: string;   // ISO timestamp
@@ -18,9 +20,10 @@ export type MusicTrack = {
 // ── IndexedDB Setup ──
 
 const DB_NAME = "ai_phone_music_db_v1";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const META_STORE = "tracks";
 const AUDIO_STORE = "audio_blobs";
+const STUDIO_STORE = "studio_projects";
 
 function openDb(): Promise<IDBDatabase | null> {
     if (typeof window === "undefined") return Promise.resolve(null);
@@ -33,6 +36,7 @@ function openDb(): Promise<IDBDatabase | null> {
         if (!db.objectStoreNames.contains(AUDIO_STORE)) {
             db.createObjectStore(AUDIO_STORE);
         }
+        addStudioStore(db);
     }).catch((err) => { console.warn("[Music] DB open error:", err); return null; });
 }
 
@@ -118,6 +122,113 @@ export async function toggleLike(trackId: string): Promise<boolean> {
         tx.onerror = () => rej(tx.error);
     });
     return track.liked;
+}
+
+// Studio takes share the audio store. Only released take IDs appear in the library.
+function addStudioStore(db: IDBDatabase) {
+    if (!db.objectStoreNames.contains(STUDIO_STORE)) db.createObjectStore(STUDIO_STORE, { keyPath: "id" });
+}
+
+async function openStudioDb() {
+    const db = await openDb();
+    if (!db) throw new Error("本地音乐存储暂不可用。");
+    if (db.objectStoreNames.contains(STUDIO_STORE)) return db;
+    const version = db.version + 1;
+    db.close();
+    return openIndexedDbAtLeast(DB_NAME, version, addStudioStore);
+}
+
+function transactionDone(tx: IDBTransaction) {
+    return new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error ?? new Error("本地保存已中断。"));
+    });
+}
+
+export async function loadStudioProjects(): Promise<StudioProject[]> {
+    const db = await openStudioDb();
+    try {
+        const projects: StudioProject[] = await runRequest(db.transaction(STUDIO_STORE).objectStore(STUDIO_STORE).getAll());
+        return projects.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    } finally {
+        db.close();
+    }
+}
+
+type StudioEdits = Pick<StudioProject, "title" | "characterId" | "brief" | "lyrics" | "arrangement" | "vocal">;
+
+export async function saveStudioDraft(project: StudioProject, edits: Partial<StudioEdits>) {
+    await updateStudioProject(project, [STUDIO_STORE], current => ({ ...current, ...edits }));
+}
+
+export async function saveStudioSuggestion(project: StudioProject, lyrics: string) {
+    await updateStudioProject(project, [STUDIO_STORE], current => ({
+        ...current,
+        suggestions: [...current.suggestions, { characterId: project.characterId, lyrics }].slice(-8),
+    }));
+}
+
+export async function saveStudioTake(project: StudioProject, take: StudioTake, audio: Blob) {
+    await updateStudioProject(project, [STUDIO_STORE, AUDIO_STORE], (current, tx) => {
+        tx.objectStore(AUDIO_STORE).add(audio, take.id);
+        return { ...current, takes: [...current.takes, take] };
+    });
+}
+
+export async function releaseStudioTake(project: StudioProject, takeId: string, playedDuration: number) {
+    const title = project.title.trim();
+    if (!title) throw new Error("请先给作品取一个名字。");
+    await updateStudioProject(project, [STUDIO_STORE, META_STORE, AUDIO_STORE], async (current, tx) => {
+        const take = current.takes.find(item => item.id === takeId);
+        if (!take) throw new Error("找不到这次录音。");
+        const library = tx.objectStore(META_STORE);
+        const audioKey = await runRequest(tx.objectStore(AUDIO_STORE).getKey(takeId));
+        if (!audioKey) throw new Error("这次录音的本地音频已不存在。");
+        const existing = await runRequest(library.get(takeId)) as MusicTrack | undefined;
+        const releasedAt = existing?.addedAt ?? new Date().toISOString();
+        const duration = Number.isFinite(playedDuration) && playedDuration > 0 ? playedDuration : take.duration;
+        if (!existing) {
+            const track: MusicTrack = {
+                id: takeId, title, artist: take.artist || "我", duration, lyrics: take.lyrics, source: "original",
+                album: "私人唱片", liked: false, addedAt: releasedAt,
+            };
+            library.add(track);
+        }
+        return { ...current, takes: current.takes.map(item => item.id === takeId ? { ...item, releasedAt } : item) };
+    });
+}
+
+export async function removeStudioTake(project: StudioProject, takeId: string) {
+    await updateStudioProject(project, [STUDIO_STORE, META_STORE, AUDIO_STORE], async (current, tx) => {
+        const published = await runRequest(tx.objectStore(META_STORE).getKey(takeId));
+        if (!published) tx.objectStore(AUDIO_STORE).delete(takeId);
+        return { ...current, takes: current.takes.filter(item => item.id !== takeId) };
+    });
+}
+
+async function updateStudioProject(
+    project: StudioProject,
+    stores: string[],
+    update: (current: StudioProject, tx: IDBTransaction) => StudioProject | Promise<StudioProject>,
+) {
+    const db = await openStudioDb();
+    try {
+        const tx = db.transaction(stores, "readwrite");
+        const done = transactionDone(tx);
+        const store = tx.objectStore(STUDIO_STORE);
+        try {
+            const current = await runRequest(store.get(project.id)) as StudioProject | undefined;
+            const updated = await update(current ?? project, tx);
+            store.put({ ...updated, updatedAt: new Date().toISOString() });
+        } catch (error) {
+            try { tx.abort(); } catch { /* A failed request may have already aborted it. */ }
+            await done.catch(() => {});
+            throw error;
+        }
+        await done;
+    } finally {
+        db.close();
+    }
 }
 
 // ── Helpers ──

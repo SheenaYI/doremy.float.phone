@@ -1,0 +1,249 @@
+.studio {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    color: var(--c-music-text);
+}
+
+.inner {
+    width: min(100%, 560px);
+    margin-inline: auto;
+    padding: 20px 22px calc(96px + env(safe-area-inset-bottom));
+}
+
+:global(.music-app[data-nowbar]) .inner {
+    padding-bottom: calc(154px + env(safe-area-inset-bottom));
+}
+
+.heading > span {
+    color: var(--c-music-accent);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: .28em;
+}
+
+.heading h1 {
+    margin: 4px 0 0;
+    font-size: clamp(32px, 8vw, 44px);
+    line-height: 1.15;
+    letter-spacing: -.055em;
+}
+
+.heading h1 span { color: var(--c-music-primary); }
+
+.art {
+    --disc-position: 4%;
+    position: relative;
+    width: min(100%, 430px);
+    aspect-ratio: 1.6;
+    margin: 24px auto 26px;
+    isolation: isolate;
+}
+
+.art[data-state="制作中"] { --disc-position: 1%; }
+.art[data-state="可试听"], .art[data-state="已发行"] { --disc-position: 0%; }
+
+.disc {
+    position: absolute;
+    border-radius: 50%;
+    height: 100%;
+    aspect-ratio: 1;
+    right: var(--disc-position);
+    top: 0;
+    display: grid;
+    place-items: center;
+    background:
+        conic-gradient(from 58deg, transparent, #ffffff08, transparent 35%, #ffffff10, transparent 85%),
+        repeating-radial-gradient(circle, #1b1b1b 0 2.5px, #333 3px, #171717 4px);
+    box-shadow: 0 1px 5px #0004;
+    transition: right .35s ease;
+}
+
+.disc::after {
+    content: "";
+    border-radius: 50%;
+    width: 32%;
+    aspect-ratio: 1;
+    background: radial-gradient(circle, #181818 0 7%, #a9202b 8% 64%, #891b22 66% 100%);
+}
+
+.sleeve {
+    position: relative;
+    height: 100%;
+    aspect-ratio: 1;
+    border-radius: 3px;
+    background: #dcd5c6;
+    box-shadow: 1px 6px 16px #0003;
+    color: #333029;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9%;
+}
+
+.sleeve::before {
+    position: absolute;
+    content: "";
+    inset: 5%;
+    border: 1px solid #716a5860;
+    pointer-events: none;
+}
+
+.sleeve > span {
+    font-size: clamp(8px, 2.2vw, 12px);
+    font-weight: 650;
+    letter-spacing: .25em;
+}
+
+.print {
+    display: grid;
+    place-items: center;
+    width: 53%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    overflow: hidden;
+    background: #35332d;
+}
+
+.print i {
+    width: 115%;
+    height: 28%;
+    transform: rotate(-23deg);
+    border-block: 2px solid #eee4d0;
+    background: #c6b99d;
+}
+
+.project, .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.project { margin-bottom: 15px; }
+.project h2 { margin: 0; font-size: clamp(18px, 5vw, 24px); overflow-wrap: anywhere; }
+.project p { margin: 6px 0 0; color: var(--c-music-accent); font-size: 12px; }
+.project p i {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin: 0 7px 2px 0;
+    background: var(--music-signal);
+}
+
+.studio button {
+    font: inherit;
+    cursor: pointer;
+}
+
+.add, .primary, .secondary {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 9px 14px;
+    color: var(--c-music-text);
+    border: 1px solid var(--music-divider);
+    border-radius: 6px;
+    background: transparent;
+}
+
+button.add, button.primary {
+    border: 0;
+    background: var(--music-control);
+    color: var(--music-control-ink);
+}
+
+button.add { flex: 0 0 44px; padding: 0; border-radius: 50%; }
+button.primary, button.secondary { font-size: 13px; font-weight: 650; }
+.studio button:disabled { opacity: .55; cursor: default; }
+
+.section { border-top: 1px solid var(--music-divider); }
+.section:last-child { border-bottom: 1px solid var(--music-divider); }
+
+button.sectionToggle {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) 17px;
+    align-items: center;
+    gap: 12px;
+    min-height: 66px;
+    padding: 10px 1px;
+    text-align: left;
+    color: var(--c-music-text);
+    background: transparent;
+    border: 0;
+}
+
+.sectionToggle strong, .sectionToggle small { display: block; }
+.sectionToggle strong { font-size: 15px; }
+.sectionToggle small { color: var(--c-music-accent); font-size: 10px; letter-spacing: .04em; margin-top: 4px; }
+.sectionToggle > svg:last-child { color: var(--c-music-accent); }
+.sectionToggle[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+
+.fields, .projectPicker {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 1px 0 18px;
+    border: 0;
+    margin: 0;
+}
+
+.fields .fields { padding: 0; }
+.studio label { display: grid; gap: 5px; font-size: 12px; font-weight: 650; }
+.studio label small { font-size: 11px; color: var(--c-music-accent); text-align: right; }
+
+.studio input, .studio textarea, .studio select {
+    min-width: 0;
+    min-height: 44px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--music-divider);
+    border-radius: 6px;
+    background: var(--c-music-panel);
+    color: var(--c-music-text);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 400;
+}
+
+.studio textarea { resize: vertical; line-height: 1.5; }
+.studio input::placeholder, .studio textarea::placeholder { color: var(--c-music-accent); opacity: 1; }
+.studio :is(select, textarea, button):focus-visible { outline: 2px solid var(--c-music-primary); outline-offset: 2px; }
+
+.suggestion {
+    background: var(--c-music-surface);
+    border-left: 2px solid var(--c-music-primary);
+    border-radius: 4px;
+    padding: 12px;
+    font-size: 13px;
+}
+
+.suggestion select { width: auto; font-size: 13px; }
+.suggestion pre { max-height: 240px; overflow: auto; }
+.studio pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.7; }
+
+.help, .status p, .takeDetails {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--c-music-accent);
+}
+
+.status p { margin: 0 0 12px; }
+.status p[role="alert"] { color: var(--c-music-primary); }
+.takeDetails summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.fields audio { width: 100%; height: 48px; }
+
+@media (max-width: 370px) {
+    .inner { padding-inline: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .disc { transition: none; }
+}

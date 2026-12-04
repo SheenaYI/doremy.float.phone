@@ -547,6 +547,7 @@ export default function MusicPlayer() {
     if (!track) return null;
 
     const hasLyrics = lyrics.length > 0;
+    const originalLyrics = player.currentTrack?.source === "original" ? player.currentTrack.lyrics?.trim() : "";
     const modeInfo = PLAY_MODE_ICONS[player.playMode];
     const activeLyricText = activeLyricIdx >= 0 ? lyrics[activeLyricIdx]?.text : "";
     const customBg = playerBgStyle(bgCfg, musicTheme.resolved);
@@ -614,7 +615,7 @@ export default function MusicPlayer() {
                 {view === "lyrics" ? (
                     <div className="mp-lyrics-wrap">
                         <div
-                            className={hasLyrics ? "mp-lyrics" : "mp-lyrics mp-lyrics-empty"}
+                            className={hasLyrics || originalLyrics ? "mp-lyrics" : "mp-lyrics mp-lyrics-empty"}
                             ref={lyricsContainerRef}
                             onClick={handleLyricTap}
                             onPointerDown={startLyricPointer}
@@ -650,7 +651,9 @@ export default function MusicPlayer() {
                                             {line.text}
                                         </button>
                                     );
-                                }) : <p className="mp-lyric-line">暂无歌词</p>}
+                                }) : originalLyrics
+                                    ? <p className="mp-lyric-line mp-original-lyrics">{originalLyrics}</p>
+                                    : <p className="mp-lyric-line">暂无歌词</p>}
                         </div>
                         {/* 选句后的操作条：先给一张歌词卡预览，确认无误再分享。
                             做成"先预览后发送"而不是直接发，是因为拖选很容易多选一句或少选一句，
