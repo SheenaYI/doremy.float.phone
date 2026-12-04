@@ -8,3 +8,33 @@
 .dashboard .daySummary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:26px!important;padding:0 6px;font-size:10px;color:var(--dash-muted);margin:-3px 0}.dashboard .daySummary>span:last-child{display:flex;gap:4px;align-items:center}.dashboard .dayEvents>label>span{white-space:nowrap}.dashboard .cardBodyButton{padding:0}.dashboard .cardTop>button{padding:0}.dashboard .calendarGrid button{padding-left:0;padding-right:0}
 
 .hero[data-density=widget]{padding:12px}.hero[data-density=widget] .ticketNames small{display:none}.hero[data-density=widget] .ticketNames strong{font-size:16px;margin:2px 0}.hero[data-density=widget] .ticketNames span{font-size:8px}.hero[data-density=widget] .ticketTear{margin-top:8px;padding-top:8px}.hero[data-density=widget] .ticketTear strong{font-size:26px}.hero[data-density=widget] .ticketTear small{font-size:9px}.hero[data-density=widget] .ticketTear :global(span){font-size:8px}.hero[data-density=widget] .bondButton footer{font-size:7px;margin-top:6px}.hero[data-density=widget] .barcode{height:24px;width:55px}
+
+.hero[data-density=widget] {
+  background: transparent;
+  color: inherit;
+  --viz-muted: inherit;
+  --viz-track: inherit;
+  --viz-accent: inherit;
+}
+
+.hero[data-density=widget] .bondButton {
+  text-shadow: inherit;
+}
+
+.hero[data-density=widget] .ticketTear {
+  border-top-color: var(--viz-muted);
+}
+
+.hero[data-density=widget] .ticketTear::before,
+.hero[data-density=widget] .ticketTear::after {
+  display: none;
+}
+
+.hero[data-density=widget] .bondRings > div:first-child {
+  --viz-track: inherit;
+}
+
+.hero[data-density=widget] .avatars > span {
+  background: var(--viz-track);
+  color: inherit;
+}

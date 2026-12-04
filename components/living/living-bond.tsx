@@ -44,7 +44,7 @@ export function LivingBond({ data, onOpen, compact = false, styleOverride, densi
     <footer><span>OUR DAYS TOGETHER</span><span>{next ? `${next.item.title} · ${next.days === 0 ? '就是今天' : `${next.days}天后`}` : '设置属于我们的日子'} <ArrowUpRight size={13}/></span></footer>
   </>;
   return <section className={styles.hero} data-bond-style={kind} data-compact={compact} data-density={density} style={{ '--bond-accent': accent, '--bond-ink': ink } as CSSProperties} aria-label="在一起的时光">
-    {display.background && <LivingAsset id={display.background} className={styles.heroBackground}/>}
+    {density !== 'widget' && display.background && <LivingAsset id={display.background} className={styles.heroBackground}/>}
     {!compact && <div className={styles.heroIntro}><div><span>{new Date(date + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }).toUpperCase()}</span><h2>生活.</h2><p>每一天，都有值得珍藏的事。</p></div><strong>{date.slice(-2)}</strong></div>}
     {onOpen ? <button className={styles.bondButton} onClick={onOpen} aria-label="查看纪念日与相伴时光">{content}</button> : <div className={styles.bondButton}>{content}</div>}
   </section>;

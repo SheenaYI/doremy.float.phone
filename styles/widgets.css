@@ -2483,7 +2483,27 @@
   filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.08));
 }
 
+.widget-glass.widget-freestyle[data-widget-type^="living_"] {
+  --living-glass-blur: 16px;
+  border-radius: 18px;
+  background: transparent;
+  filter: none;
+  -webkit-backdrop-filter: blur(var(--living-glass-blur)) saturate(130%);
+  backdrop-filter: blur(var(--living-glass-blur)) saturate(130%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.34),
+    inset 0 1px 2px rgb(255 255 255 / 0.48),
+    inset 0 -1px 2px rgb(0 0 0 / 0.10);
+}
 
+.phone-shell[data-glass-pass="1"] .widget-glass[data-widget-type^="living_"] {
+  --living-glass-blur: 16.01px;
+}
+
+.phone-shell[data-glass-busy="1"] .widget-glass[data-widget-type^="living_"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 
 .widget-glass.widget-freestyle::after, 
 .widget-glass.widget-freestyle::before {
