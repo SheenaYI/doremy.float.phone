@@ -21,7 +21,8 @@ function moduleUnderTest(path, deps = {}, seam = '', sourceOverride) {
   const prose = '这是中文，Latin text 한국어 日本語 😀'.repeat(15000);
   assert.equal(tokens.estimateTokens(prose), reference(prose));
 
-  const store = moduleUnderTest('lib/chat-storage.ts', {}, `
+  const rangeHelper = moduleUnderTest('lib/chat-history-range.ts');
+  const store = moduleUnderTest('lib/chat-storage.ts', {'./chat-history-range':rangeHelper}, `
 exports.__seed = (items) => { _messagesCache = items; };
 exports.__append = (message) => { _messagesCache.push(message); appendSessionIndex(message); };
 exports.__replace = (index, message) => { _messagesCache[index] = message; invalidateSessionIndex(); };
@@ -39,6 +40,10 @@ exports.__nextOrder = getNextMessageOrder;
   const start = performance.now(); for (let i = 0; i < 100; i++) store.loadChatMessages('s42', 50); const indexedMs = performance.now() - start;
   const oldStart = performance.now(); for (let i = 0; i < 100; i++) messages.filter(m => m.sessionId === 's42').sort(store.compareChatMessages).slice(-50); const fullScanMs = performance.now() - oldStart;
   console.log(JSON.stringify({ totalMessages: messages.length, reads: 100, indexedMs: +indexedMs.toFixed(2), fullScanMs: +fullScanMs.toFixed(2) }));
+
+  const now=Date.parse('2026-12-02T12:00:00+08:00');
+  const rangeMessages=[{id:'old',sessionId:'range',role:'user',content:'older',createdAt:new Date(now-31*86400000).toISOString(),toolExecutionId:'linked'},{id:'new',sessionId:'range',role:'user',content:'recent',createdAt:new Date(now-1).toISOString(),toolExecutionId:'linked'},{id:'other',sessionId:'other',role:'user',content:'other',createdAt:new Date(now-1).toISOString()}];
+  store.__seed(rangeMessages);assert.equal(store.deleteChatMessagesInRange('range',7,now),1);assert.deepEqual(Array.from(store.loadChatMessages('range'),m=>m.id),['old']);assert.equal(store.loadChatMessages('other').length,1);
 
   // Compare the actual optimized assembler against its complete-history path.
   // Includes ties, hidden tools, retractions, reading boundaries, source switches,

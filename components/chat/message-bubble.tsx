@@ -1336,6 +1336,8 @@ function ImageBubble({
     // 与 MediaFileBubble 相同：先解析为 object URL 再渲染。
     const [resolvedUrl, setResolvedUrl] = useState<string>(isMediaStoreRef(rawUrl) ? "" : rawUrl);
     const [refExpired, setRefExpired] = useState(false);
+    useEffect(() => { let alive=true;const assetId=d?.livingImageAssetId;if(assetId)void getChatImageFromIndexedDB(assetId).then(url=>{if(alive){setResolvedUrl(url||'');setRefExpired(!url);}});return()=>{alive=false}; }, [d?.livingImageAssetId]);
+
     const [showPromptEditor, setShowPromptEditor] = useState(false);
     const [promptDraft, setPromptDraft] = useState("");
     const [regenerating, setRegenerating] = useState(false);

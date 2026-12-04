@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Map, MapPin, Plus, Settings2, UserRound } from 'lucide-react';
 import { loadCharacters } from '@/lib/character-storage';
-import { createWorldVnSession, createOrGetVnSession, getVnSessionById, startNewChapter } from '@/lib/vn-storage';
+import { createWorldVnSession, continueCharacterVnSession, createOrGetVnSession, getVnSessionById, hydrateVnStorage, startNewChapter } from '@/lib/vn-storage';
 import { loadVnMaps, saveVnMap } from '@/lib/vn-map-storage';
 import { loadVnScenes, loadVnSprites } from '@/lib/vn-asset-storage';
 import { getWorldRole, getWorldLook, saveWorldLook, patchWorldPreferences, updateWorld, worldMaps, inheritWorldsFromVnMaps } from '@/lib/world-storage';
@@ -43,6 +43,23 @@ export default function WorldApp({ onClose }: {
     }>(), [meeting, setMeeting] = useState<Meeting>(), [chapters, setChapters] = useState<Meeting>(), [notice, setNotice] = useState(''), [leaving, setLeaving] = useState<'map' | 'roles'>();
     const previous = useRef<View>('role'), pickLocation = useRef<Location | undefined>(undefined), navTimer = useRef<ReturnType<typeof setTimeout> | null>(null), welcomed = useRef(false);
     const world = data.worlds.find(w => w.id === worldChoice) || data.worlds[0];
+    useEffect(() => {
+        const raw = sessionStorage.getItem('float-living-chapter');
+        if (!raw) return;
+        let mounted = true;
+        void hydrateVnStorage().then(() => {
+            if (!mounted) return;
+            sessionStorage.removeItem('float-living-chapter');
+            const target = JSON.parse(raw) as { id: string; target: string };
+            const session = getVnSessionById(target.id);
+            const chapter = session?.chapters.find(item => item.id === target.target);
+            if (!session || !chapter) { setNotice('关联的章节已不可用'); return; }
+            setCharacterId(session.characterId);
+            setMeeting({ sessionId: session.id, characterId: session.characterId, chapterIndex: chapter.index });
+            setView('meeting');
+        }).catch(() => { if (mounted) setNotice('无法打开关联章节'); });
+        return () => { mounted = false; };
+    }, []);
     useEffect(() => { inheritWorldsFromVnMaps(loadCharacters().map(character => character.id)); }, []);
     useEffect(() => { if (view === 'home')
         welcomed.current = true; return () => { if (navTimer.current)
@@ -62,9 +79,9 @@ export default function WorldApp({ onClose }: {
             const maps = worldMaps(selected);
             const map = maps.find(m => m.id === (location.mapId || state.mapId)) || maps.find(m => m.id === selected.rootMapId);
             const pin = map?.pins.find(p => p.id === (location.pinId || state.pinId));
-            const scene = loadVnScenes().find(s => s.id === (location.sceneId || look.sceneId) || s.name === pin?.sceneName);
+            const scene = loadVnScenes().find(s => s.id === (location.sceneId || state.sceneId || look.sceneId) || s.name === pin?.sceneName);
             const context: WorldMeetingContext = { worldId: selected.id, mapId: map?.id, pinId: pin?.id, sceneId: scene?.id, participantIds: members };
-            const session = createWorldVnSession(members[0], context);
+            const session = members.length === 1 ? continueCharacterVnSession(members[0], context) : createWorldVnSession(members[0], context);
             let chapter = session.chapters[session.activeChapterIndex];
             if (!chapter || chapter.archived) {
                 chapter = session.chapters.slice().reverse().find(c => !c.archived)!;

@@ -69,3 +69,7 @@
 .richEditor ul[data-type="checklist"] li[data-checked="true"]:before,.detailBody ul[data-type="checklist"] li[data-checked="true"]:before{content:"✓";display:grid;place-items:center;background:var(--memo-accent);border-color:var(--memo-accent);color:white;font-size:11px;line-height:1}
 
 :global(.phone-shell-wrap[data-hide-top-bar="1"]) .topbar{height:var(--memo-topbar-height);padding-top:0}
+
+.root[data-living=true] { --paper:var(--memo-paper); --surface:#fffef9; --ink:var(--memo-ink); --muted:#5e7467; --line:var(--memo-line); --wash:#e5e9dc; --sand:#e8dccb; --accent:#769984; }
+.root[data-living=true][data-theme=midnight] { --surface:#283a30; --muted:#bdd0bd; --wash:#35473c; --sand:#4a4032; --accent:#a7c4ae; }
+.livingNotePhoto { display:block; width:100%; max-height:330px; object-fit:contain; }

@@ -16,9 +16,12 @@ import {
   type MemoFolder, type MemoNote, type MemoOwner
 } from "@/lib/memo-archive-storage";
 import { getInternalCapability, loadInternalCapabilities, saveInternalCapabilities } from "@/lib/internal-capability-storage";
+import { LivingNoteLibrary } from "./living/living-note-library";
+import { LivingAsset } from "./living/living-bond";
+import { updateMemoPresentation } from "@/lib/memo-archive-storage";
 import styles from "./memo-archive-app.module.css";
 
-type Props = { onClose: () => void; onNotice?: (message: string) => void };
+type Props = { initialNoteId?: string; livingTheme?: "light" | "dark"; onMakeLifeTasks?: (note: MemoNote) => void; onClose: () => void; onNotice?: (message: string) => void };
 type Tab = "home" | "notes" | "todos" | "categories" | "settings" | "archived" | "recycle";
 const USER: MemoOwner = { type: "user", id: "local-user" };
 const MEMO_RICH_PREFIX = "<!--memo-rich-v1-->";
@@ -37,8 +40,9 @@ const memoBodyPlainText = (value: string) => {
 const date = (time: number) => new Date(time).toLocaleDateString("zh-CN", { month: "long", day: "numeric" });
 const time = (stamp: number) => new Date(stamp).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export function MemoArchiveApp({ onClose, onNotice }: Props) {
+export function MemoArchiveApp({ onClose, onNotice, initialNoteId, livingTheme, onMakeLifeTasks }: Props) {
   const [owner, setOwner] = useState<MemoOwner>(() => {
+    if (initialNoteId) return USER;
     try {
       const raw = localStorage.getItem("ai_phone_memo_owner_v1");
       if (raw) {
@@ -56,7 +60,7 @@ export function MemoArchiveApp({ onClose, onNotice }: Props) {
   const [tab, setTab] = useState<Tab>("home");
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialNoteId ?? null);
   const [editing, setEditing] = useState<MemoNote | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -104,11 +108,11 @@ export function MemoArchiveApp({ onClose, onNotice }: Props) {
       setLineHeight(["1.6", "1.8", "2"].includes(value.lineHeight) ? value.lineHeight : "1.8");
       setPaperWidth(value.paperWidth === "compact" ? "compact" : "normal");
     } catch { /* use defaults */ }
-    setSelectedId(null);
+    setSelectedId(owner.type === "user" ? initialNoteId ?? null : null);
     setEditing(null);
     setEditorOpen(false);
     setCategoryFilter("all");
-  }, [owner]);
+  }, [owner, initialNoteId]);
 
   useEffect(() => {
     if (editorOpen && editorRef.current) editorRef.current.innerHTML = memoBodyHtml(editorInitialBodyRef.current);
@@ -248,7 +252,7 @@ export function MemoArchiveApp({ onClose, onNotice }: Props) {
     onClose();
   };
 
-  return <main className={styles.root} data-theme={theme} data-font={font} data-font-size={fontSize} data-line-height={lineHeight} data-paper-width={paperWidth}>
+  return <main className={styles.root} data-theme={livingTheme ? (livingTheme === "dark" ? "midnight" : theme === "botanical" ? "celadon" : theme) : theme} data-font={font} data-font-size={fontSize} data-line-height={lineHeight} data-paper-width={paperWidth} data-living={!!livingTheme}>
     <header className={styles.topbar}>
       <button className={styles.iconButton} onClick={goBack} aria-label="返回"><ArrowLeft size={19}/></button>
       <div className={styles.brand}><span className={styles.brandMark}><BookOpen size={18}/></span><div><strong>拾页</strong><small>把日子，写成值得珍藏的句子</small></div></div>
@@ -293,9 +297,9 @@ export function MemoArchiveApp({ onClose, onNotice }: Props) {
       <div className={styles.detailMeta}>{date(selected.createdAt)} · {selected.pinned ? "已置顶" : "一页手记"}</div>
       <h1>{selected.title}</h1>
       <div className={styles.tagList}>{selected.tags.map(tag => <span key={tag}># {tag}</span>)}</div>
-      <div className={styles.detailBody} dangerouslySetInnerHTML={{ __html: memoBodyHtml(selected.body) }}/>
+      {livingTheme && selected.presentation?.image && <LivingAsset id={selected.presentation.image} className={styles.livingNotePhoto}/>}<div className={styles.detailBody} dangerouslySetInnerHTML={{ __html: memoBodyHtml(selected.body) }}/>
       {selected.todos.length > 0 && <section className={styles.detailTodos}><h3>这页里的待办</h3>{selected.todos.map(todo => <label key={todo.id}><input type="checkbox" checked={todo.done} onChange={event => void updateTodo(selected.id, todo.id, event.target.checked)}/><span className={todo.done ? styles.doneText : ""}>{todo.text}</span></label>)}</section>}
-      <div className={styles.detailActions}><button onClick={() => openEditor(selected)}>编辑手记</button><button onClick={async () => { await saveMemoNote(owner, { ...selected, pinned: !selected.pinned }); await refresh(); }}><Pin size={15}/>{selected.pinned ? "取消置顶" : "置顶"}</button><button onClick={async () => { await saveMemoNote(owner, { ...selected, archived: true }); setSelectedId(null); await refresh(); }}>收进旧日</button><button className={styles.subtleDanger} onClick={async () => { await moveMemoToRecycleBin(selected.id, owner); setSelectedId(null); await refresh(); }}>移入回收站</button></div>
+      <div className={styles.detailActions}>{onMakeLifeTasks && selected.owner.type === "user" && <button onClick={() => onMakeLifeTasks(selected)}>整理成生活事项</button>}<button onClick={() => openEditor(selected)}>编辑手记</button><button onClick={async () => { await saveMemoNote(owner, { ...selected, pinned: !selected.pinned }); await refresh(); }}><Pin size={15}/>{selected.pinned ? "取消置顶" : "置顶"}</button><button onClick={async () => { await saveMemoNote(owner, { ...selected, archived: true }); setSelectedId(null); await refresh(); }}>收进旧日</button><button className={styles.subtleDanger} onClick={async () => { await moveMemoToRecycleBin(selected.id, owner); setSelectedId(null); await refresh(); }}>移入回收站</button></div>
       {owner.type === "user" && <section className={styles.sharePanel}><h3><Share2 size={15}/> 分享给角色（只读）</h3>{characters.map(character => <label key={character.id}><input type="checkbox" checked={selected.sharedWith.includes(character.id)} onChange={async event => { await setMemoShare(selected.id, owner, character.id, event.target.checked); await refresh(); }}/>{character.name}</label>)}</section>}
       <div className={styles.updatedAt}>最近修改于 {time(selected.updatedAt)}</div>
     </article> : <div className={styles.workspace}>
@@ -311,7 +315,8 @@ export function MemoArchiveApp({ onClose, onNotice }: Props) {
         <div className={styles.sidebarQuote}>“生活不是等待风暴过去，<br/>而是学会在雨中起舞。”</div>
       </aside>
       <section className={styles.content}>
-        {tab === "home" && <>
+        {tab === "home" && livingTheme && <LivingNoteLibrary notes={notes} folders={folders} open={setSelectedId} create={()=>openEditor()} plain={memoBodyPlainText} organize={owner.type==='user'?onMakeLifeTasks:undefined} update={async(note,patch)=>{await updateMemoPresentation(owner,note.id,patch);await refresh();}}/>}
+        {tab === "home" && !livingTheme && <>
           <div className={styles.welcome}><div><span className={styles.eyebrow}>A LITTLE NOTEBOOK</span><h1>把灵感与日常，<br/><em>轻轻收进这里。</em></h1><p>{date(Date.now())} · 今天也值得被认真记下</p></div><div className={styles.welcomeIllustration}><span>✳</span><i>✿</i><b>notes<br/>& days</b></div></div>
           <button className={styles.quickWrite} onClick={() => openEditor()}><Plus size={20}/><span>写一页新手记</span><small>把刚刚想到的事情记下来</small></button>
           <div className={styles.homeColumns}><section><div className={styles.sectionTitle}><strong>最近写下</strong><button onClick={() => setTab("notes")}>查看全部 →</button></div>

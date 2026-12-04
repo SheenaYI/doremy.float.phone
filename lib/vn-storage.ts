@@ -136,6 +136,8 @@ async function hydrateVnStorageInternal(): Promise<void> {
   _hydrated = true;
 }
 
+export function isVnStorageHydrated(): boolean { return _hydrated; }
+
 export function loadVnSessions(): VnSession[] {
   const normalized = normalizeVnSessions(_sessionsCache);
   if (normalized.changed) _sessionsCache = normalized.items;
@@ -183,6 +185,13 @@ export function createWorldVnSession(characterId:string, context:import("./world
   if(existing){updateVnSession(existing.id,{worldContext:{...context,participantIds:[existing.characterId,...participantIds.filter(id=>id!==existing.characterId)]}});return _sessionsCache.find(s=>s.id===existing.id)!;}
   const session:VnSession={id:generateId("world_meet"),characterId,worldContext:{...context,participantIds},updatedAt:new Date().toISOString(),chapters:[],activeChapterIndex:-1};
   _sessionsCache.unshift(session);vnDb.sessions.put(session).catch(()=>undefined);return session;
+}
+
+/** Continue original VN chapters; keep world-only saves separate and intact. */
+export function continueCharacterVnSession(characterId: string, context: import('./world-types').WorldMeetingContext): VnSession {
+  const session = createOrGetVnSession(characterId);
+  updateVnSession(session.id, { meetingContext: context });
+  return getVnSessionById(session.id)!;
 }
 
 export function loadVnMessages(sessionId: string): VnMessage[] {

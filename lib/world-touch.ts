@@ -55,3 +55,48 @@ export function paintTouchCells(cells: Uint8Array, cols: number, rows: number, x
     for (let px = Math.max(0, Math.floor(cx - r)); px < Math.min(cols, Math.ceil(cx + r)); px++)
         if ((px - cx) ** 2 + (py - cy) ** 2 <= r * r)
             cells[py * cols + px] = value; }
+
+export type TouchView = { zoom: number; x: number; y: number };
+export function touchViewRect(w: number, h: number, iw: number, ih: number, view: TouchView) {
+    const fit = containImageRect(w, h, iw, ih);
+    const width = fit.w * view.zoom, height = fit.h * view.zoom;
+    return { x: (w - width) / 2 + view.x, y: (h - height) / 2 + view.y, w: width, h: height };
+}
+export function touchViewPoint(clientX: number, clientY: number, rect: { left: number; top: number; width: number; height: number }, iw: number, ih: number, view: TouchView) {
+    if (![rect.width,rect.height,iw,ih,view.zoom].every(v => Number.isFinite(v) && v > 0)) return null;
+    const fit = touchViewRect(rect.width, rect.height, iw, ih, view);
+    const x = (clientX - rect.left - fit.x) / fit.w, y = (clientY - rect.top - fit.y) / fit.h;
+    return x >= 0 && x < 1 && y >= 0 && y < 1 ? { x, y } : null;
+}
+/** Adapted geometric eye/mouth calibration from user-supplied 贴贴.zip deriveAreas.
+ * Coordinates and alpha mask remain in the original image grid, never screen pixels. */
+export function deriveTouchMask(cols: number, rows: number, alpha: Uint8Array, eye: {x:number;y:number}, mouth: {x:number;y:number}): WorldTouchMask {
+    if (alpha.length !== cols * rows || mouth.y - eye.y < 2 / rows) throw new Error('请将嘴巴标在眼睛下方，并拉开足够距离。');
+    let left=cols, right=-1, top=rows, bottom=-1;
+    for(let y=0;y<rows;y++) for(let x=0;x<cols;x++) if(alpha[y*cols+x]>24){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+    if(right<left) throw new Error('图片没有可定位的非透明区域。');
+    const ex=eye.x*cols, ey=eye.y*rows, mx=mouth.x*cols, my=mouth.y*rows, unit=my-ey;
+    const cells=new Uint8Array(cols*rows), parts:WorldTouchMask['parts']=[];
+    const box=(name:string,x:number,y:number,w:number,h:number)=>{
+        if(parts.length>=40)return;
+        let i=parts.findIndex(p=>p.name===name); if(i<0){i=parts.length;parts.push({id:`auto_${i}`,name});}
+        for(let py=Math.max(top,Math.floor(y));py<=Math.min(bottom,Math.ceil(y+h));py++) for(let px=Math.max(left,Math.floor(x));px<=Math.min(right,Math.ceil(x+w));px++) if(alpha[py*cols+px]>24)cells[py*cols+px]=i+1;
+    };
+    const half=Math.max(unit*1.6,(right-left)*.24);
+    box('手臂',left,my+unit, right-left,unit*13.2);
+    box('腿',left,my+unit*10.9,right-left,bottom-my-unit*10.9);
+    box('右手',left,my+unit*8.3,Math.max(unit, mx-half-left),unit*5.9);
+    box('左手',mx+half,my+unit*8.3,Math.max(unit,right-mx-half),unit*5.9);
+    box('肩膀',left,my+unit,right-left,unit*1.6);
+    for(const [name,t,b,f] of [['胸口',2.6,5.4,1],['腹部',5.4,7.8,.88],['腰',7.8,9.2,.88],['胯部',9.2,10.9,.9]] as const) box(name,mx-half*f,my+unit*t,half*f*2,unit*(b-t));
+    box('头发',ex-unit*1.625,ey-unit*3.2,unit*3.25,unit*2.9);
+    box('脖子',mx-unit*.7,my+unit*.75,unit*1.4,unit*1.1);
+    box('脸颊',ex-unit*1.25,ey+unit*.35,unit*2.5,unit*1.4);
+    box('耳朵',ex-unit*1.69,ey-unit*.2,unit*.56,unit*1.1);
+    box('耳朵',ex+unit*1.125,ey-unit*.2,unit*.56,unit*1.1);
+    box('眼睛',ex-unit*1.1,ey-unit*.3,unit*2.2,unit*.62);
+    box('鼻子',mx-unit*.24,ey+unit*.34,unit*.48,unit*.5);
+    box('嘴唇',mx-unit*.52,my-unit*.26,unit*1.04,unit*.52);
+    box('头顶',ex-unit*.6,top,unit*1.2,Math.max(0,ey-unit*2.7-top));
+    return {cols,rows,parts,rle:encodeTouchCells(cells)};
+}

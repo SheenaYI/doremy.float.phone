@@ -73,6 +73,8 @@ export function WorldHeader({ title, onBack, children }: {
         const before = document.activeElement as HTMLElement | null;
         const frame = requestAnimationFrame(() => node.querySelector('button')?.focus({ preventScroll: true }));
         const trap = (event: KeyboardEvent) => {
+            if (event.target instanceof Element && event.target.closest('dialog[open]'))
+                return;
             if (event.key === 'Escape') {
                 event.preventDefault();
                 back.current();

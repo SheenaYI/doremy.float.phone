@@ -140,8 +140,29 @@ export function loadWorldGallery(filter?: {
     chapterIndex?: number;
     worldId?: string;
 }) {
-    return rows<WorldGalleryImage>(GALLERY).filter(i => (!filter?.sessionId || i.sessionId === filter.sessionId) && (filter?.chapterIndex === undefined || i.chapterIndex === filter.chapterIndex) && (!filter?.worldId || i.worldId === filter.worldId));
+    const images = rows<WorldGalleryImage>(GALLERY);
+    if (filter?.sessionId) {
+        // A reused VN chapter can be visited from different worlds, or have no world ID.
+        return images.filter(image => image.sessionId === filter.sessionId
+            && (filter.chapterIndex === undefined || image.chapterIndex === filter.chapterIndex));
+    }
+    return images.filter(image => (!filter?.worldId || image.worldId === filter.worldId)
+        && (filter?.chapterIndex === undefined || image.chapterIndex === filter.chapterIndex));
 }
 export function addWorldGallery(image: Omit<WorldGalleryImage, 'id' | 'createdAt'>) { ready(); const next = { ...image, id: worldId(), createdAt: new Date().toISOString() }; kvSet(GALLERY, JSON.stringify([...rows<WorldGalleryImage>(GALLERY), next])); emit({ worldId: image.worldId, kind: 'gallery' }); return next; }
 export function setWorldGalleryCalendar(id: string, value: boolean) { ready(); kvSet(GALLERY, JSON.stringify(rows<WorldGalleryImage>(GALLERY).map(i => i.id === id ? { ...i, inCalendar: value } : i))); emit({ kind: 'gallery' }); }
 export function worldMeetingKey(context: WorldMeetingContext) { return `${context.worldId}:${[...new Set(context.participantIds)].sort().join('|')}`; }
+
+/** Remove the gallery entry only; live scene/sprite/map/calendar references retain the image. */
+export async function deleteWorldGalleryImage(id: string): Promise<void> {
+    ready();
+    const current = rows<WorldGalleryImage>(GALLERY), image = current.find(i => i.id === id);
+    if (!image) return;
+    kvSet(GALLERY, JSON.stringify(current.filter(i => i.id !== id)));
+    emit({ worldId: image.worldId, kind: 'gallery' });
+    const { hasVnAssetReference } = await import('./vn-asset-references');
+    if (!hasVnAssetReference(image.assetId)) {
+        const { deleteThemeAsset } = await import('./theme-storage');
+        await deleteThemeAsset(image.assetId);
+    }
+}

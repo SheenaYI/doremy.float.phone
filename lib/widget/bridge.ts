@@ -177,13 +177,17 @@ export function readWidgetDiagnostics(): WidgetDiagnostics | null {
  *
  * @param html 已经渲染好的 HTML（调用方用 renderWidgetHtml 生成）
  */
+export function syncWidgetProfileCatalog(): boolean {
+  const bridge = getBridge();
+  if (!bridge?.setProfiles) return false;
+  try { return bridge.setProfiles(JSON.stringify(loadWidgetProfiles().map(profile => ({ id: profile.id, name: profile.name })))) === true; }
+  catch { return false; }
+}
+
 export function syncWidgetProfilesToNative(): void {
   const characters = loadCharacters();
   const profiles = loadWidgetProfiles();
-  const bridge = getBridge();
-  try {
-    bridge?.setProfiles?.(JSON.stringify(profiles.map(profile => ({ id: profile.id, name: profile.name }))));
-  } catch { /* 老壳没有这个方法 */ }
+  syncWidgetProfileCatalog();
   for (const profile of profiles) {
     const character = characters.find(item => item.id === profile.characterId);
     const profileData = loadWidgetProfileData(profile.id);

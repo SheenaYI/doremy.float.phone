@@ -2,7 +2,8 @@ import Dexie, { type Table } from "dexie";
 export type MemoOwner = { type: "user" | "character"; id: string };
 export type MemoFolder = { id: string; owner: MemoOwner; name: string; color: string; order: number; createdAt: number; updatedAt: number };
 export type MemoTodo = { id: string; text: string; done: boolean; createdAt: number; completedAt?: number };
-export type MemoNote = { id: string; owner: MemoOwner; folderId: string|null; title: string; body: string; tags: string[]; todos: MemoTodo[]; pinned: boolean; archived: boolean; deletedAt?: number; sharedWith: string[]; createdAt: number; updatedAt: number; lastReviewedAt?: number; nextReviewAt?: number };
+export type MemoPresentation = { x?:number; y?:number; layer?:number; color?:'linen'|'sage'|'rose'|'gold'; size?:'regular'|'large'; image?:string };
+export type MemoNote = { id: string; owner: MemoOwner; folderId: string|null; title: string; body: string; tags: string[]; todos: MemoTodo[]; pinned: boolean; archived: boolean; deletedAt?: number; sharedWith: string[]; createdAt: number; updatedAt: number; lastReviewedAt?: number; nextReviewAt?: number; presentation?: MemoPresentation };
 class MemoArchiveDB extends Dexie {
   folders!: Table<MemoFolder,string>; notes!: Table<MemoNote,string>;
   constructor(){ super("floatphone-memo-archive-v1"); this.version(1).stores({folders:"id, owner.id, order, updatedAt",notes:"id, owner.id, folderId, updatedAt, pinned, archived, deletedAt, *tags"}); }
@@ -43,7 +44,7 @@ export async function loadMemoArchive(owner:MemoOwner,deleted:boolean|"all"=fals
 export async function createMemoFolder(owner:MemoOwner,name:string,color="#D8C39B"){const clean=name.trim().slice(0,32);if(!clean)throw Error("档案盒名称不能为空");const all=await database().folders.toArray();const item={id:uid(),owner,name:clean,color,order:all.filter(x=>same(x.owner,owner)).length,createdAt:stamp(),updatedAt:stamp()};await database().folders.add(item);return item;}
 export async function updateMemoFolder(id:string,owner:MemoOwner,patch:Partial<Pick<MemoFolder,"name"|"color"|"order">>){const d=database();const f=await d.folders.get(id);if(!f||!same(f.owner,owner))throw Error("无权修改此档案盒");if(patch.order!==undefined){await d.transaction("rw",d.folders,async()=>{const rows=(await d.folders.toArray()).filter(x=>same(x.owner,owner)).sort((x,y)=>x.order-y.order);const from=rows.findIndex(x=>x.id===id);const [moving]=rows.splice(from,1);rows.splice(Math.max(0,Math.min(rows.length,patch.order!)),0,moving);for(let index=0;index<rows.length;index++)await d.folders.update(rows[index].id,{order:index,updatedAt:stamp()});});}else await d.folders.update(id,{...patch,updatedAt:stamp()});}
 export async function deleteMemoFolder(id:string,owner:MemoOwner,mode:"loose"|"recycle"="loose"){const f=await database().folders.get(id);if(!f||!same(f.owner,owner))throw Error("无权删除此档案盒");await database().transaction("rw",database().folders,database().notes,async()=>{for(const n of await database().notes.where("folderId").equals(id).toArray())if(same(n.owner,owner))await database().notes.update(n.id,{folderId:null,...(mode==="recycle"?{deletedAt:stamp()}:{}),updatedAt:stamp()});await database().folders.delete(id);});}
-export async function saveMemoNote(owner:MemoOwner,input:Partial<MemoNote>&Pick<MemoNote,"title"|"body">){const title=input.title.trim().slice(0,60);if(!title)throw Error("请填写标题");if(input.body.length>20000)throw Error("正文不能超过 20000 字");const old=input.id?await database().notes.get(input.id):undefined;if(old&&!same(old.owner,owner))throw Error("无权修改此备忘录");if(input.folderId){const f=await database().folders.get(input.folderId);if(!f||!same(f.owner,owner))throw Error("档案盒不属于当前空间");}const t=stamp();const note:MemoNote={id:old?.id??uid(),owner,folderId:("folderId" in input ? input.folderId : old?.folderId) ?? null,title,body:input.body,tags:[...new Set((input.tags??old?.tags??[]).map(x=>x.trim()).filter(Boolean))].slice(0,8),todos:(input.todos??old?.todos??[]).slice(0,100),pinned:input.pinned??old?.pinned??false,archived:input.archived??old?.archived??false,sharedWith:old?.sharedWith??[],createdAt:old?.createdAt??t,updatedAt:t,lastReviewedAt:old?.lastReviewedAt,nextReviewAt:old?.nextReviewAt};await database().notes.put(note);
+export async function saveMemoNote(owner:MemoOwner,input:Partial<MemoNote>&Pick<MemoNote,"title"|"body">){const title=input.title.trim().slice(0,60);if(!title)throw Error("请填写标题");if(input.body.length>20000)throw Error("正文不能超过 20000 字");const old=input.id?await database().notes.get(input.id):undefined;if(old&&!same(old.owner,owner))throw Error("无权修改此备忘录");if(input.folderId){const f=await database().folders.get(input.folderId);if(!f||!same(f.owner,owner))throw Error("档案盒不属于当前空间");}const t=stamp();const note:MemoNote={id:old?.id??uid(),owner,folderId:("folderId" in input ? input.folderId : old?.folderId) ?? null,title,body:input.body,tags:[...new Set((input.tags??old?.tags??[]).map(x=>x.trim()).filter(Boolean))].slice(0,8),todos:(input.todos??old?.todos??[]).slice(0,100),pinned:input.pinned??old?.pinned??false,archived:input.archived??old?.archived??false,sharedWith:old?.sharedWith??[],createdAt:old?.createdAt??t,updatedAt:t,lastReviewedAt:old?.lastReviewedAt,nextReviewAt:old?.nextReviewAt,presentation:old?.presentation};await database().notes.put(note);
   if (owner.type === "character") { trackMemoMaintenanceChange(owner.id, note.id); writeMemoTimelineEvent(owner.id, note, old ? "updated" : "created"); }
   else for (const characterId of note.sharedWith) writeMemoTimelineEvent(characterId, note, old ? "updated" : "created");
   return note;}
@@ -290,4 +291,13 @@ export async function buildMemoPromptDigest(characterId: string, maxChars = 850)
   }).join("\n");
   if (digest.length > maxChars) digest = digest.slice(0, Math.max(0, maxChars - 1)) + "…";
   return "### 私人备忘录定期维护任务\n以下是本轮到期的笔记。请逐条检查事实是否仍准确、是否有新进展、重复或过期内容、待办是否已完成。需要变化时必须调用对应工具实际修改自己的笔记；用户分享的笔记只读，不能修改。不要为了显示活动而制造修改；没有变化也可以如实报告。检查完成后必须调用「完成备忘录维护」，只提交你实际完整检查过的 noteId，并填写检查结论及真实执行的变更。没有调用该工具就不算维护完成。\n" + digest;
+}
+
+export async function updateMemoPresentation(owner: MemoOwner, id: string, patch: Partial<MemoPresentation>) {
+  const db = database();
+  await db.transaction('rw', db.notes, async () => {
+    const note = await db.notes.get(id);
+    if (!note || note.deletedAt || !same(note.owner, owner)) throw Error('这张便签暂不可用');
+    await db.notes.update(id, { presentation: {...note.presentation, ...patch} });
+  });
 }

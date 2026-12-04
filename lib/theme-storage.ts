@@ -307,9 +307,16 @@ export async function saveThemeAssetFromBlob(
   type: ThemeAssetType,
   providedId?: string
 ): Promise<string> {
-  const normalized = await normalizeIncomingBlob(blob);
-  const dataUrl = await blobToDataUrl(normalized);
-  const mimeType = normalized.type || dataUrlToMimeType(dataUrl);
+  return saveOriginalThemeAssetFromBlob(await normalizeIncomingBlob(blob), type, providedId);
+}
+
+export async function saveOriginalThemeAssetFromBlob(
+  blob: Blob,
+  type: ThemeAssetType,
+  providedId?: string
+): Promise<string> {
+  const dataUrl = await blobToDataUrl(blob);
+  const mimeType = blob.type || dataUrlToMimeType(dataUrl);
   const id = providedId ?? createThemeAssetId(type);
   const record: ThemeAssetRecord = {
     id,

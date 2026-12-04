@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
 import { Check, MapPin, Plus, Trash2, Upload } from 'lucide-react';
+import { loadWorldGallery } from '@/lib/world-storage';
 import { addVnMap, deleteVnMap, loadVnMaps, saveVnMap, type VnMap, type VnMapPin } from '@/lib/vn-map-storage';
 import { loadVnScenes } from '@/lib/vn-asset-storage';
 import { updateWorld, worldMaps, worldId, addWorldGallery, useVnMapForWorld } from '@/lib/world-storage';
@@ -87,7 +88,8 @@ export function WorldMapEditor({ world, onChange }: {
         } drag.current = null; }} onPointerCancel={() => { drag.current = null; refresh(n => n + 1); }}><MapPin size={21} fill="#fff"/><span>{p.name}</span></button>)}</div>
       <div className={styles.form} style={{ marginTop: 16 }}><label>地图名称<input value={active.name} onChange={e => persist({ ...active, name: e.target.value.slice(0, 80) })}/></label><label>上级地图<select disabled={active.id === world.rootMapId} value={active.parentId || ''} onChange={e => persist({ ...active, parentId: e.target.value || undefined })}><option value="">根地图</option>{maps.filter(m => m.id !== active.id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label></div>
       {pin && <div className={`${styles.pinForm} ${styles.form}`}><h3>地标：{pin.name}</h3><label>地点名称<input value={pin.name} onChange={e => patchPin({ name: e.target.value.slice(0, 80) })}/></label><div className={styles.row}><label>关联场景<select value={pin.sceneName || ''} onChange={e => patchPin({ sceneName: e.target.value || undefined })}><option value="">不关联</option>{scenes.map(s => <option key={s.id} value={s.name}>{s.name}</option>)}</select></label><label>进入下级地图<select value={pin.childMapId || ''} onChange={e => patchPin({ childMapId: e.target.value || undefined })}><option value="">不进入</option>{maps.filter(m => m.parentId === active.id).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label></div><button onClick={() => { persist({ ...active, pins: active.pins.filter(p => p.id !== pin.id) }); setPinId(undefined); }}><Trash2 size={16}/>删除地标</button></div>}
-      <div className={styles.actions}>{confirmDelete ? <><span>删除地图？图片资源和下级地图将保留。</span><button onClick={async () => { try {
+      <div className={styles.actions}>{confirmDelete ? <><p className={styles.hint}>仅删除地图节点与其地标，不删除子地图。原图保存在图库，可另行删除；共享图片保留。</p><span>删除地图？图片资源和下级地图将保留。</span><button onClick={async () => { try {
+            if (!loadWorldGallery({ worldId: world.id }).some(image => image.assetId === active.assetId)) addWorldGallery({ worldId: world.id, assetId: active.assetId, kind: 'map', name: active.name, prompt: '原地图图片，删除地图节点时保留' });
             await deleteVnMap(active.id);
             if (active.id === world.rootMapId)
                 updateWorld({ ...world, rootMapId: undefined });
@@ -98,7 +100,7 @@ export function WorldMapEditor({ world, onChange }: {
         }
         catch (e) {
             setNotice(e instanceof Error ? e.message : '删除失败');
-        } }}>确认删除</button><button onClick={() => setConfirmDelete(false)}>取消</button></> : <button onClick={() => setConfirmDelete(true)}><Trash2 size={16}/>删除地图</button>}</div>
+        } }}>确认删除节点</button><button onClick={() => setConfirmDelete(false)}>取消</button></> : <button onClick={() => setConfirmDelete(true)}><Trash2 size={16}/>删除地图</button>}</div>
     </>}
     <WorldNotice text={notice}/>
   </section>;

@@ -93,6 +93,7 @@ type DataManagementProps = {
 const ALL_MODULE_IDS = DATA_MODULES.map((module) => module.id);
 
 const MODULE_ICONS: Record<DataModuleId, LucideIcon> = {
+  living: Sparkles,
   chat: MessageCircle,
   settings: Settings2,
   characters: UserRound,
@@ -106,6 +107,7 @@ const MODULE_ICONS: Record<DataModuleId, LucideIcon> = {
 };
 
 const MODULE_ACCENTS: Record<DataModuleId, string> = {
+  living: "#547260",
   chat: CONTENT_APP_ACCENTS.chat,
   settings: BINDING_ACCENTS.api,
   characters: BINDING_ACCENTS.preset,

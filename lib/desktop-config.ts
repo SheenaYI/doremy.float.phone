@@ -1,6 +1,7 @@
 import type { CustomAppIconId } from "@/lib/custom-app-types";
 
 export type IconId =
+  | "living"
   | "chat"
   | "diary"
   | "music"
@@ -73,9 +74,10 @@ export const PAGE_3_DEFAULT: IconId[] = ["worldbuilder", "qa", "resource_hub", "
 
 export const DOCK_DEFAULT: IconId[] = ["settings", "theme", "resources", "characters"];
 
-export const PAGE_4_DEFAULT: IconId[] = ["archive", "watchtogether", "callstats", "memo"];
+export const PAGE_4_DEFAULT: IconId[] = ["archive", "watchtogether", "callstats", "memo", "living"];
 
 export const ICONS: Record<IconId, IconMeta> = {
+  living: { id:"living",label:"生活",tone:"var(--c-icon-sage)",placeholder:false },
   memo: { id: "memo", label: "备忘录", tone: "var(--c-icon-amber)", placeholder: false },
   archive: { id: "archive", label: "档案室", tone: "var(--c-icon-teal)", placeholder: false },
   watchtogether: { id: "watchtogether", label: "一起看", tone: "var(--c-icon-sage)", placeholder: false },

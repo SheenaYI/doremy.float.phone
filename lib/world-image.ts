@@ -1,7 +1,7 @@
 import { generateImageFromConfiguredApi } from './image-generation-service';
 import { applyImageGenerationBinding } from './image-generation-binding';
 import { loadImageGenerationSettings } from './settings-storage';
-import { saveThemeAssetFromBlob, getThemeAssetDataUrl } from './theme-storage';
+import { saveOriginalThemeAssetFromBlob, getThemeAssetDataUrl } from './theme-storage';
 import { addWorldGallery, loadWorldData, setWorldGalleryCalendar } from './world-storage';
 import { addVnSceneReference, addVnSpriteReference } from './vn-asset-storage';
 import { addVnMapReference } from './vn-map-storage';
@@ -24,7 +24,7 @@ export function generateWorldImage(input: Omit<WorldGalleryImage, 'id' | 'create
         const result = await generateImageFromConfiguredApi({ description: input.prompt, characterId: input.characterId, appId: 'vn', referenceImageDataUrl: referenceImageDataUrl || undefined, useReferenceImage: input.kind === 'portrait' || input.kind === 'cg', settings, persistResult: false, includeCharacterFeatures: input.kind === 'portrait' || input.kind === 'cg', signal: input.signal });
         if (!result)
             throw new Error('请在世界设置 → API 中选择并启用生图方案');
-        const assetId = await saveThemeAssetFromBlob(result.blob, input.kind === 'map' ? 'vn_map' : input.kind === 'portrait' ? 'vn_sprite' : 'vn_scene');
+        const assetId = await saveOriginalThemeAssetFromBlob(result.blob, input.kind === 'map' ? 'vn_map' : input.kind === 'portrait' ? 'vn_sprite' : 'vn_scene');
         // Save the completed result before touching UI state, even if its page has been closed.
         const image = addWorldGallery({ worldId: input.worldId, sessionId: input.sessionId, chapterIndex: input.chapterIndex, characterId: input.characterId, sourceMessageId: input.sourceMessageId, variantId: input.variantId, kind: input.kind, name: input.name, prompt: input.prompt, assetId });
         if (input.kind === 'map')

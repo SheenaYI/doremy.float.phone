@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { WidgetInstance, WidgetType } from "@/lib/widget-types";
@@ -11,6 +12,8 @@ import { getMascotState, activateMascot, subscribeMascot } from "@/lib/mascot-st
 import { getMascotSettingsSnapshot, resolveMascotImageRef, subscribeMascotSettings } from "@/lib/mascot-settings";
 import { loadDIYTemplates } from "@/lib/widget-storage";
 import { DIYWidgetRenderer } from "@/components/widgets/diy-widget-renderer";
+
+const LivingWidget = dynamic(() => import("@/components/living/living-widget").then(m => m.LivingWidget));
 
 const DEFAULT_WHITE_IMAGE =
   'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="transparent"/></svg>';
@@ -87,6 +90,7 @@ function WidgetContent({
   }
 
   const props = { config, widgetId, onConfigChange, preview };
+  if (type.startsWith("living_")) return <LivingWidget kind={type.slice(7) as import("@/components/living/living-widget").LivingWidgetKind} preview={preview}/>;
   switch (type) {
     case "music":
       return <MusicWidget config={config} widgetId={widgetId} onConfigChange={onConfigChange} />;

@@ -157,7 +157,8 @@ function ensureSettingsControl(menu: HTMLElement, wrapper: HTMLElement, sessionI
   row.addEventListener("click", () => setHidden(!readHidden(sessionId)));
 
   row.append(icon, labels, right);
-  advancedGroup.insertBefore(row, cssItem);
+  const reverseEntry = advancedGroup.querySelector<HTMLElement>("[data-reverse-history-entry]");
+  advancedGroup.insertBefore(row, reverseEntry || cssItem);
 }
 
 function syncAll(): void {

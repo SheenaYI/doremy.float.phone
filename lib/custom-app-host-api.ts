@@ -1933,7 +1933,7 @@ export async function requestCustomAppReply(app: InstalledCustomApp, record: Rec
   return { sessionId: session.id, messageIds: [], text: "", requested: true, handled: detail.handled };
 }
 
-export async function generateCustomAppText(app: InstalledCustomApp, record: Record<string, unknown>): Promise<{
+export async function generateCustomAppText(app: InstalledCustomApp, record: Record<string, unknown>, requestOptions?: { signal?: AbortSignal }): Promise<{
   text: string;
   appendMessages: Record<string, unknown>[];
   messages: Record<string, unknown>[];
@@ -1983,6 +1983,7 @@ export async function generateCustomAppText(app: InstalledCustomApp, record: Rec
     appendMessages.push(createCustomAppGeneratedContextMessage(session.id, appendMessages.length, patch));
   };
   const completion = await generateChatCompletion(session, history, {
+    signal: requestOptions?.signal,
     appId: `custom_app:${app.id}`,
     appTags,
     promptProfile: profile ?? undefined,

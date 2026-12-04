@@ -177,6 +177,9 @@ export function normalizeDesktopIconLayout(raw: unknown, folderIds?: Set<string>
   for (const pageKey of getDesktopPageKeys(candidate)) {
     normalized[pageKey] = normalizePage(candidate[pageKey], folderIds);
   }
+  if (!Object.values(normalized).some(page => page.some(icon => icon.id === 'living')) && !Object.values(loadDesktopFolders()).some(folder => folder.icons.includes('living')) && !loadDockLayout().includes('living')) {
+    normalized[getDesktopPageKey(getDesktopPageKeys(normalized).length+1)]=[{id:'living',row:5,col:1}];
+  }
   return normalized;
 }
 

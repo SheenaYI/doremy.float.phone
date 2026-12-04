@@ -50,6 +50,7 @@ type IconGlyphProps = {
 };
 
 const MDI_PATHS: Record<IconId, string> = {
+  living: mdiLeaf,
   memo: mdiNoteTextOutline, archive: mdiArchiveOutline, watchtogether: mdiTelevisionPlay, callstats: mdiChartBar,
   wallet: mdiWallet,
   settings: mdiCogOutline,

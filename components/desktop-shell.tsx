@@ -32,6 +32,7 @@ import { REALITY_BRIDGE_APP_EVENT_NAME, REALITY_BRIDGE_DATA_EVENT } from "@/lib/
 const DiaryApp = dynamic(() => loadAppModule("@/components/diary/diary-app", () => import("@/components/diary/diary-app")).then(m => m.DiaryApp));
 const XiaohongshuApp = dynamic(() => loadAppModule("@/components/xiaohongshu/xiaohongshu-app", () => import("@/components/xiaohongshu/xiaohongshu-app")).then(m => m.XiaohongshuApp));
 const StoryApp = dynamic(() => loadAppModule("@/components/story/story-app", () => import("@/components/story/story-app")).then(m => m.StoryApp));
+const LivingApp = dynamic(() => import("./living/living-app"));
 const MemoArchiveApp = dynamic(() => loadAppModule("./memo-archive-app", () => import("./memo-archive-app")).then(m => m.MemoArchiveApp));
 const ArchiveRoomApp = dynamic(() => loadAppModule("./archive-room-app", () => import("./archive-room-app")).then(m => m.ArchiveRoomApp));
 const WatchTogetherApp = dynamic(() => loadAppModule("./watch-together-app", () => import("./watch-together-app")).then(m => m.WatchTogetherApp));
@@ -4219,6 +4220,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       );
     }
 
+    if (activeApp === "living") return <LivingApp onClose={() => setActiveApp(null)} onNavigate={id => setActiveApp(id)} />;
     if (activeApp === "memo") return <MemoArchiveApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "archive") return <ArchiveRoomApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;
     if (activeApp === "watchtogether") return <WatchTogetherApp onClose={() => setActiveApp(null)} onNotice={setNotice}/>;

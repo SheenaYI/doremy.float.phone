@@ -138,6 +138,7 @@ export async function simpleLLMCall(
         return { content: null, error: "API 地址或密钥无效" };
     }
 
+    const redact = (value: string) => value.split(config.apiKey).join('[REDACTED]').replace(/([?&](?:key|api_key|token)=)[^&\s]+/gi, '$1[REDACTED]');
     const headers = buildRequestHeaders(config, baseUrl);
     const temperature = options?.temperature ?? 0.7;
     const max_tokens = options?.max_tokens;
@@ -191,12 +192,12 @@ export async function simpleLLMCall(
 
         const bodySize = body.length;
         const bodyTokenEstimate = Math.ceil(bodySize / 3);
-        console.log("[simpleLLMCall] Request:", { url: fetchUrl.slice(0, 80), bodySize, bodyTokenEstimate, model: config.defaultModel });
+        console.log("[simpleLLMCall] Request:", { url: redact(fetchUrl).slice(0, 80), bodySize, bodyTokenEstimate, model: config.defaultModel });
 
         const res = await fetch(fetchUrl, { method: "POST", headers, body, signal: options?.signal });
 
         if (!res.ok) {
-            const errText = await res.text().catch(() => "");
+            const errText = redact(await res.text().catch(() => ""));
             console.warn("[simpleLLMCall] API error:", res.status, errText.slice(0, 300));
             pushApiLog({
                 characterName: options?.label,
@@ -233,15 +234,15 @@ export async function simpleLLMCall(
 
         return { content, finishReason, wasTruncated };
     } catch (err) {
-        console.warn("[simpleLLMCall] fetch error:", err);
+        console.warn("[simpleLLMCall] fetch error:", redact(err instanceof Error ? err.message : String(err)));
         pushApiLog({
             characterName: options?.label,
             source: "background",
             model: config.defaultModel,
             messages: messages.map(m => ({ role: m.role, content: m.content })),
-            rawResponse: `[请求失败] ${err instanceof Error ? err.message : String(err)}`,
+            rawResponse: `[请求失败] ${redact(err instanceof Error ? err.message : String(err))}`,
         });
-        return { content: null, error: `请求失败: ${err instanceof Error ? err.message : String(err)}` };
+        return { content: null, error: `请求失败: ${redact(err instanceof Error ? err.message : String(err))}` };
     }
 }
 

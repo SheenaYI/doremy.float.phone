@@ -119,7 +119,7 @@ export async function generateVnCompletion(
     throw new ChatEngineError(`Character not found: ${characterId}`);
   }
 
-  const { apiConfig, preset, regexes, worldBooks } = resolveVnConfigs(characterId, Boolean(options?.sessionId && getVnSessionById(options.sessionId)?.worldContext));
+  const { apiConfig, preset, regexes, worldBooks } = resolveVnConfigs(characterId, Boolean(options?.sessionId && (getVnSessionById(options.sessionId)?.worldContext || getVnSessionById(options.sessionId)?.meetingContext)));
   const llmMessages = await measureAsync("prompt.vn.total", () => buildVnPromptMessages(characterId, history, preset, regexes, worldBooks, options?.chapterIndex, options?.sessionId));
 
   if (options?.directorPrompt?.trim()) llmMessages.push({ role: "system", content: `本轮导演要求（保留输出结构）：\n${options.directorPrompt.trim()}` });
@@ -260,9 +260,10 @@ export async function buildVnPromptMessages(
       return { vnBeats: beatsList, vnCurrentBeat: currentBeat };
     })(),
   });
-  if (vnSession.worldContext) {
+  const meetingContext = vnSession.worldContext || vnSession.meetingContext;
+  if (meetingContext) {
     const { buildWorldMeetingInstruction } = await import("./world-engine");
-    promptMessages.push({role:"system",content:await buildWorldMeetingInstruction(vnSession.worldContext)});
+    promptMessages.push({role:"system",content:await buildWorldMeetingInstruction(meetingContext)});
   }
   const statusConfig = getVnStatusConfig(characterId);
   if (isVnStatusActive(statusConfig)) {

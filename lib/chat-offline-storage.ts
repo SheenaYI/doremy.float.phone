@@ -1,3 +1,4 @@
+import { isInChatHistoryRange, type ChatHistoryRange } from "./chat-history-range";
 import { loadChatSessions } from "./chat-storage";
 import { formatChatTimestamp } from "./llm-prompt-assembler";
 import { kvGet, kvRemove, kvSet, registerDynamicPrefix } from "./kv-db";
@@ -102,6 +103,14 @@ export function deleteChatOfflineTurnsBefore(sessionId: string, cutoffIso: strin
     });
     const removed = turns.length - kept.length;
     if (removed > 0) saveChatOfflineTurns(sessionId, kept);
+    return removed;
+}
+
+export function deleteChatOfflineTurnsInRange(sessionId: string, range: ChatHistoryRange, now = Date.now()): number {
+    const turns = loadChatOfflineTurns(sessionId);
+    const kept = turns.filter(turn => !isInChatHistoryRange(turn.createdAt, range, now));
+    const removed = turns.length - kept.length;
+    if (removed) saveChatOfflineTurns(sessionId, kept);
     return removed;
 }
 

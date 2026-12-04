@@ -3,7 +3,8 @@ import type { DataModuleDefinition, IndexedDbSource, KvSource, LocalStorageSourc
 
 // Full user backups include all private notebooks. Generic character file tools
 // must still go through memo's owner/share ACL instead of exposing the raw DB.
-const DATA_MODULES = BACKUP_DATA_MODULES.map(module => ({
+// Life history can contain medication and private relationship records. It is not a generic character file source.
+const DATA_MODULES = BACKUP_DATA_MODULES.filter(module => module.id !== "living").map(module => ({
     ...module,
     sources: module.sources.filter(source => source.type !== "indexeddb" || source.dbName !== "floatphone-memo-archive-v1"),
 }));

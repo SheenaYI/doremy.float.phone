@@ -32,6 +32,7 @@ const KV_BACKUP_EXCLUDED_KEYS = [
 // mirrored here in the same change — otherwise that data silently disappears
 // from backups and from the tool even though it is still physically in storage.
 const PRIMARY_DATA_MODULES: DataModuleDefinition[] = [
+  {id:"living",label:"生活",description:"陪伴历史、共同账户、心愿、珍藏、任务与提醒",variant:"success",sources:[{type:"kv",label:"生活记录",keys:["ai_phone_living_v1"]}]},
   {
     id: "chat",
     label: "聊天数据",

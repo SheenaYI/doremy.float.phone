@@ -94,6 +94,12 @@ export const WIDGET_SIZE_CELLS: Record<WidgetSize, [number, number]> = {
 };
 
 export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
+  { type: "living_anniversary", name: "生活 · 纪念日", desc: "真实纪念日与相伴时光", size: "2x4", track: "freestyle" },
+  { type: "living_ticket", name: "生活 · 相伴机票", desc: "相遇日期和下一次纪念", size: "2x4", track: "freestyle" },
+  { type: "living_together", name: "生活 · 共度此刻", desc: "本周有效时长与七天柱图", size: "2x4", track: "freestyle" },
+  { type: "living_wish", name: "生活 · 共同心愿", desc: "真实共同账户与心愿", size: "2x2", track: "freestyle" },
+  { type: "living_task", name: "生活 · 今日事项", desc: "事项完成度与最近任务", size: "2x2", track: "freestyle" },
+  { type: "living_collection", name: "生活 · 小组件集合", desc: "相伴、账户与事项摘要", size: "2x4", track: "freestyle" },
   // 2×4 wide
   { type: "music", name: "\u97F3\u4E50\u64AD\u653E\u5668", desc: "\u5C01\u9762 + \u6B4C\u540D + \u64AD\u653E\u63A7\u5236", size: "2x4" },
   { type: "interviewMagazine", name: "在场摘录", desc: "照片 + 本期访谈摘录翻页卡", size: "2x4" },

@@ -6,9 +6,8 @@ import {
     CHAT_LOAD_MORE_MESSAGE_COUNT,
     CHAT_REQUEST_REPLY_EVENT,
     ChatSession,
-    clearChatSessionMessages,
     clearChatSessionToolHistory,
-    deleteChatMessagesBefore,
+    deleteChatMessagesInRange,
     saveChatSessions,
     loadChatSessions,
     loadChatMessages,
@@ -37,7 +36,7 @@ import {
     pruneExpiredGroupMutes,
     type GroupAdminAction,
 } from "@/lib/group-admin";
-import { clearChatOfflineTurns, deleteChatOfflineTurnsBefore } from "@/lib/chat-offline-storage";
+import { deleteChatOfflineTurnsInRange } from "@/lib/chat-offline-storage";
 import { removeChatSessionCompletely } from "@/lib/chat-session-remove";
 import { triggerDeleteFriendReaction } from "@/lib/friend-request-engine";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
@@ -55,7 +54,7 @@ import { SessionChatSoundsSection } from "@/components/chat/session-chat-sounds"
 import { ChevronRight, Image as ImageIcon, Video, Mic, UserMinus, UserPlus, Users, Pin, Ban, MessageSquare, Search, AlertCircle, Code, Laptop, Trash2, Smile, Sparkles, X, Play, Upload, Download, Save, FolderOpen, Camera, RefreshCw, type LucideIcon } from "lucide-react";
 import { BINDING_ACCENTS, CONTENT_APP_ACCENTS } from "@/lib/ui-accent-colors";
 import CSSSchemeBar from "@/components/ui/css-scheme-picker";
-import { ConfirmDialog } from "@/components/ui/modal";
+import { ConfirmDialog, ContentDialog } from "@/components/ui/modal";
 import { CHAT_SESSION_CSS_EXAMPLE } from "@/lib/css-examples";
 import { Toggle, Input } from "@/components/ui/form";
 import { ReversePhonePanel } from "@/components/checkphone/reverse-phone-panels";
@@ -450,9 +449,10 @@ export function ChatSettingsPanel({
         return (latest as Record<string, unknown>)?.customCSS as string || session.customCSS || "";
     });
 
-    const [showConfirmClear, setShowConfirmClear] = useState(false);
-    const [showConfirmClearOffline, setShowConfirmClearOffline] = useState(false);
-    const [clearByAge, setClearByAge] = useState<{ scope: "online" | "offline"; days: 7 | 30 } | null>(null);
+    const [clearScope, setClearScope] = useState<'online' | 'offline' | null>(null);
+    const [clearRange, setClearRange] = useState<7 | 30 | 'all'>('all');
+    const [clearConfirm, setClearConfirm] = useState(false);
+    const [clearAt, setClearAt] = useState(0);
     const [showConfirmClearTools, setShowConfirmClearTools] = useState(false);
     const [showConfirmDeleteSession, setShowConfirmDeleteSession] = useState(false);
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
@@ -850,33 +850,10 @@ export function ChatSettingsPanel({
     };
 
     const handleClearHistory = () => {
-        clearChatSessionMessages(session.id);
-        setShowConfirmClear(false);
-    };
-
-    const handleClearOfflineHistory = () => {
-        if (offlineHistoryBusy) return;
-        clearChatOfflineTurns(session.id);
-        onOfflineHistoryCleared?.();
-        setShowConfirmClearOffline(false);
-    };
-
-    const clearByAgeCutoff = () => {
-        if (!clearByAge) return new Date().toISOString();
-        return new Date(Date.now() - clearByAge.days * 24 * 60 * 60 * 1000).toISOString();
-    };
-
-    const handleClearByAge = () => {
-        if (!clearByAge) return;
-        if (clearByAge.scope === "offline" && offlineHistoryBusy) return;
-        const cutoff = clearByAgeCutoff();
-        if (clearByAge.scope === "online") {
-            deleteChatMessagesBefore(session.id, cutoff);
-        } else {
-            deleteChatOfflineTurnsBefore(session.id, cutoff);
-            onOfflineHistoryCleared?.();
-        }
-        setClearByAge(null);
+        if (!clearScope || (clearScope === 'offline' && offlineHistoryBusy)) return;
+        if (clearScope === 'online') deleteChatMessagesInRange(session.id, clearRange, clearAt);
+        else { deleteChatOfflineTurnsInRange(session.id, clearRange, clearAt); onOfflineHistoryCleared?.(); }
+        setClearConfirm(false); setClearScope(null);
     };
 
     const handleClearToolHistory = () => {
@@ -1062,10 +1039,12 @@ export function ChatSettingsPanel({
     const searchMode = submittedSearchQuery.trim().length > 0;
     const displayedSearchMessages = searchMode ? searchResults : searchHistoryMessages;
 
+    if (showReverseHistory && !session.isGroup) return <PageShell title="反查岗操作记录" onBack={() => setShowReverseHistory(false)} className="absolute inset-0 z-[110]"><ReversePhonePanel mode="history" characterId={session.contactId}/></PageShell>;
+
     return (
         <PageShell title="聊天信息" onBack={onClose} className="absolute inset-0 z-[100]">
             <div className="page-menu chat-info-menu">
-                {!session.isGroup && <div className="menu-group"><button className="menu-item" onClick={() => setShowReverseHistory(true)}><ChatInfoIcon icon={Search} color={CONTENT_APP_ACCENTS.chat} /><div className="menu-label-group"><span className="menu-label">反查岗操作记录</span><span className="menu-desc">查看这个角色的反应与实际操作</span></div><div className="menu-right"><ChevronRight size={16}/></div></button></div>}
+
                 {/* Basic Info & Search */}
                 <div className="menu-group">
                     <button className="menu-item" onClick={() => setEditingAlias(true)}>
@@ -1575,6 +1554,7 @@ export function ChatSettingsPanel({
                 {/* Advanced */}
                 <div className="menu-group">
                     <KeyboardAutoSendDebounceItem sessionId={session.id} />
+                    {!session.isGroup && <button className="menu-item" data-reverse-history-entry onClick={() => setShowReverseHistory(true)}><ChatInfoIcon icon={Search} color={CONTENT_APP_ACCENTS.chat}/><div className="menu-label-group"><span className="menu-label">反查岗操作记录</span><span className="menu-desc">查看这个角色的反应与实际操作</span></div><div className="menu-right"><ChevronRight size={16}/></div></button>}
                     <button className="menu-item" onClick={() => setEditingCSS(true)}>
                         <ChatInfoIcon icon={Code} color={BINDING_ACCENTS.embedding} />
                         <div className="menu-label-group"><span className="menu-label">自定义 CSS 样式</span><span className="menu-desc">{customCSS ? "本会话覆盖全局" : "跟随全局聊天室 CSS"}</span></div>
@@ -1600,71 +1580,7 @@ export function ChatSettingsPanel({
                             <span className="menu-desc">切换到文本协议 API 前使用</span>
                         </div>
                     </button>
-                    <button className="menu-item" onClick={() => setShowConfirmClear(true)}>
-                        <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
-                        <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清空线上聊天记录</span>
-                            <span className="menu-desc">不影响线下模式记录</span>
-                        </div>
-                    </button>
-                    <button
-                        className="menu-item"
-                        disabled={offlineHistoryBusy}
-                        onClick={() => {
-                            if (!offlineHistoryBusy) setShowConfirmClearOffline(true);
-                        }}
-                        style={offlineHistoryBusy ? { opacity: 0.55, cursor: "not-allowed" } : undefined}
-                    >
-                        <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
-                        <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清空线下聊天记录</span>
-                            <span className="menu-desc">
-                                {offlineHistoryBusy ? "线下回复生成中，完成后再清空" : "同步移除该会话的线下短期记忆事件"}
-                            </span>
-                        </div>
-                    </button>
-                    <button className="menu-item" onClick={() => setClearByAge({ scope: "online", days: 7 })}>
-                        <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
-                        <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清理 7 天前线上记录</span>
-                            <span className="menu-desc">保留最近 7 天，只删除更早的普通聊天消息</span>
-                        </div>
-                    </button>
-                    <button className="menu-item" onClick={() => setClearByAge({ scope: "online", days: 30 })}>
-                        <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
-                        <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清理 30 天前线上记录</span>
-                            <span className="menu-desc">保留最近 30 天，只删除更早的普通聊天消息</span>
-                        </div>
-                    </button>
-                    <button
-                        className="menu-item"
-                        disabled={offlineHistoryBusy}
-                        onClick={() => {
-                            if (!offlineHistoryBusy) setClearByAge({ scope: "offline", days: 7 });
-                        }}
-                        style={offlineHistoryBusy ? { opacity: 0.55, cursor: "not-allowed" } : undefined}
-                    >
-                        <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
-                        <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清理 7 天前线下记录</span>
-                            <span className="menu-desc">保留最近 7 天，只删除更早的线下轮次</span>
-                        </div>
-                    </button>
-                    <button
-                        className="menu-item"
-                        disabled={offlineHistoryBusy}
-                        onClick={() => {
-                            if (!offlineHistoryBusy) setClearByAge({ scope: "offline", days: 30 });
-                        }}
-                        style={offlineHistoryBusy ? { opacity: 0.55, cursor: "not-allowed" } : undefined}
-                    >
-                        <ChatInfoIcon icon={Trash2} color="var(--c-danger)" />
-                        <div className="menu-label-group">
-                            <span className="menu-label menu-label-danger">清理 30 天前线下记录</span>
-                            <span className="menu-desc">保留最近 30 天，只删除更早的线下轮次</span>
-                        </div>
-                    </button>
+                    {(['online', 'offline'] as const).map(scope => <button key={scope} className="menu-item" disabled={scope === 'offline' && offlineHistoryBusy} onClick={() => { setClearScope(scope); setClearRange('all'); setClearConfirm(false); }}><ChatInfoIcon icon={Trash2} color="var(--c-danger)"/><div className="menu-label-group"><span className="menu-label menu-label-danger">清空{scope === 'online' ? '线上' : '线下'}记录</span><span className="menu-desc">{scope === 'offline' && offlineHistoryBusy ? '线下回复生成中，完成后再清空' : '选择最近7天、最近30天或全部记录'}</span></div></button>)}
                     <button
                         className="menu-item"
                         disabled={offlineHistoryBusy}
@@ -1883,46 +1799,8 @@ export function ChatSettingsPanel({
             {/* Modal: Screen Effects */}
             {showScreenEffects && <ScreenEffectSettingsModal onClose={() => setShowScreenEffects(false)} />}
 
-            {/* Modal: Confirm Clear History */}
-            {showConfirmClear && (
-                <ConfirmDialog
-                    title="确定要清空线上聊天记录吗？"
-                    message="只清空普通聊天记录，不影响线下模式记录。清空后无法恢复。是否继续？"
-                    icon={AlertCircle}
-                    variant="danger"
-                    confirmLabel="清空"
-                    cancelLabel="取消"
-                    onConfirm={handleClearHistory}
-                    onCancel={() => setShowConfirmClear(false)}
-                />
-            )}
-
-            {clearByAge && (
-                <ConfirmDialog
-                    title={`清理${clearByAge.days}天前的${clearByAge.scope === "online" ? "线上" : "线下"}记录？`}
-                    message={`只删除 ${clearByAge.days} 天前的${clearByAge.scope === "online" ? "普通聊天消息" : "线下轮次"}，最近 ${clearByAge.days} 天会保留。删除后无法恢复。是否继续？`}
-                    icon={AlertCircle}
-                    variant="danger"
-                    confirmLabel="删除"
-                    cancelLabel="取消"
-                    onConfirm={handleClearByAge}
-                    onCancel={() => setClearByAge(null)}
-                />
-            )}
-
-            {/* Modal: Confirm Clear Offline History */}
-            {showConfirmClearOffline && (
-                <ConfirmDialog
-                    title="确定要清空线下聊天记录吗？"
-                    message="会同步移除该会话的线下短期记忆事件，不影响线上聊天与已保存的长期记忆。清空后无法恢复。是否继续？"
-                    icon={AlertCircle}
-                    variant="danger"
-                    confirmLabel="清空"
-                    cancelLabel="取消"
-                    onConfirm={handleClearOfflineHistory}
-                    onCancel={() => setShowConfirmClearOffline(false)}
-                />
-            )}
+            {clearScope && !clearConfirm && <ContentDialog title={`清空${clearScope === 'online' ? '线上' : '线下'}记录`} confirmLabel="下一步" onCancel={() => setClearScope(null)} onConfirm={() => { setClearAt(Date.now()); setClearConfirm(true); }}><div className="flex flex-col gap-2" role="radiogroup" aria-label="删除时间范围">{([{ value: 7, label: '最近7天' }, { value: 30, label: '最近30天' }, { value: 'all', label: '全部记录' }] as const).map(option => <label className="menu-item" key={option.value}><input type="radio" name="chat-clear-range" checked={clearRange === option.value} onChange={() => setClearRange(option.value)}/><span className="menu-label">{option.label}</span></label>)}</div><p className="menu-desc">最近7天／30天会删除这段时间内的记录，更早的记录保留；仅影响当前会话的{clearScope === 'online' ? '线上消息' : '线下轮次及对应短期记忆事件'}。</p></ContentDialog>}
+            {clearScope && clearConfirm && <ConfirmDialog title={`确认删除${clearScope === 'online' ? '线上' : '线下'}${clearRange === 'all' ? '全部记录' : `最近${clearRange}天记录`}？`} message="仅删除当前会话所选范围，不影响另一种模式及已保存的长期记忆。删除后无法恢复。" variant="danger" confirmLabel="确认删除" onConfirm={handleClearHistory} onCancel={() => setClearConfirm(false)}/>}
 
             {/* Modal: Confirm Clear Tool History */}
             {showConfirmClearTools && (
@@ -2003,7 +1881,7 @@ export function ChatSettingsPanel({
                 </div>
             )}
 
-            {showReverseHistory && !session.isGroup && <PageShell title="反查岗操作记录" onBack={() => setShowReverseHistory(false)} className="absolute inset-0 z-[110]"><ReversePhonePanel mode="history" characterId={session.contactId}/></PageShell>}
+
 
             {/* Sub-page: TA 的电脑 */}
             {showComputer && (

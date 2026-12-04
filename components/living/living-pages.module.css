@@ -1,0 +1,29 @@
+.heading {
+  background: linear-gradient(135deg, #356459, #538376);
+  color: #fff;
+  border-radius: 22px;
+  padding: 19px 20px;
+  margin: 0 0 16px;
+  --viz-muted: #e1eee8;
+  --viz-track: #ffffff36;
+  --viz-accent: #cee9db;
+}
+.heading > div:first-child { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.heading > div:first-child:last-child { margin-bottom: 0; }
+.heading h2 { margin: 0; font-size: 23px; font-weight: 600; }
+.heading p, .heading time { margin: 0; font-size: 12px; }
+.heading[data-kind=anniversary], .heading[data-kind=gift] {
+  background: #ebe2d3;
+  color: #584a33;
+  --viz-muted: #66583e;
+  --viz-track: #d9cbb5;
+  --viz-accent: #8e7751;
+}
+:global([data-theme=dark]) .heading[data-kind=anniversary],
+:global([data-theme=dark]) .heading[data-kind=gift] {
+  background: #474032;
+  color: #f4e6cc;
+  --viz-muted: #e1cfad;
+  --viz-track: #645c4c;
+  --viz-accent: #d9be91;
+}

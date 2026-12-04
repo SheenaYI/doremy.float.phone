@@ -50,7 +50,7 @@ import { loadVnMaps } from "@/lib/vn-map-storage";
 import { WorldAsset } from "../world/world-ui";
 import { WorldSettings } from "../world/world-settings";
 import { getThemeAssetMap } from "@/lib/theme-storage";
-import { loadWorldData, loadWorldGallery, getWorldLook } from "@/lib/world-storage";
+import { loadWorldData, loadWorldGallery, WORLD_EVENT } from "@/lib/world-storage";
 import { WORLD_CG_EVENT } from "@/lib/world-image";
 import type { WorldImageRequest } from "../world/world-image-composer";
 import type { WorldGalleryImage } from "@/lib/world-types";
@@ -121,7 +121,7 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
   const [frameIdx, setFrameIdx] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const [currentScene, setCurrentScene] = useState(() => {const ctx=sessionIdProp?getVnSessionById(sessionIdProp)?.worldContext:undefined;return worldMode ? loadVnScenes().find(s=>s.id===ctx?.sceneId)?.name||"" : "";});
+  const [currentScene, setCurrentScene] = useState(() => {const existing=sessionIdProp?getVnSessionById(sessionIdProp):undefined;const ctx=existing?.worldContext||existing?.meetingContext;return worldMode ? loadVnScenes().find(s=>s.id===ctx?.sceneId)?.name||"" : "";});
   const [currentSprite, setCurrentSprite] = useState("");
   const [hideDialogue, setHideDialogue] = useState(false);
   const [autoMode, setAutoMode] = useState(false);
@@ -190,19 +190,20 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
   const defaultTranslationExpanded = collapseBilingualTranslation ? false : true;
 
   const session = (sessionIdProp ? getVnSessionById(sessionIdProp) : createOrGetVnSession(characterId))!;
-  const participantIds = useMemo(()=>session.worldContext?.participantIds || [characterId],[session.worldContext?.participantIds,characterId]);
-  const world = loadWorldData().worlds.find(w=>w.id===session.worldContext?.worldId);
+  const meetingContext = session.worldContext || session.meetingContext;
+  const participantIds = useMemo(()=>meetingContext?.participantIds || [characterId],[meetingContext?.participantIds,characterId]);
+  const world = loadWorldData().worlds.find(w=>w.id===meetingContext?.worldId);
   const meetingPlace = useMemo(() => {
     if (currentScene) return currentScene;
-    const map = loadVnMaps().find(m => m.id === session.worldContext?.mapId);
-    return map?.pins.find(pin => pin.id === session.worldContext?.pinId)?.name || map?.name || "未指定地点";
-  }, [currentScene, session.worldContext?.mapId, session.worldContext?.pinId]);
-  useEffect(()=>{const sync=()=>{const current=getVnSessionById(session.id)?.chapters[chapterIndex]?.visual;setCgImage(current?loadWorldGallery({sessionId:session.id,chapterIndex}).find(i=>i.id===current.cgId):undefined);};sync();const changed=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.sessionId===session.id&&d.chapterIndex===chapterIndex){sync();setShowCg(true);}};window.addEventListener(WORLD_CG_EVENT,changed);return()=>window.removeEventListener(WORLD_CG_EVENT,changed);},[session.id,chapterIndex]);
+    const map = loadVnMaps().find(m => m.id === meetingContext?.mapId);
+    return map?.pins.find(pin => pin.id === meetingContext?.pinId)?.name || map?.name || "未指定地点";
+  }, [currentScene, meetingContext?.mapId, meetingContext?.pinId]);
+  useEffect(()=>{const sync=()=>{const current=getVnSessionById(session.id)?.chapters[chapterIndex]?.visual;setCgImage(current?loadWorldGallery({sessionId:session.id,chapterIndex}).find(i=>i.id===current.cgId):undefined);};sync();const changed=(event:Event)=>{const d=(event as CustomEvent).detail;if(d?.sessionId===session.id&&d.chapterIndex===chapterIndex){sync();setShowCg(true);}};window.addEventListener(WORLD_CG_EVENT,changed);window.addEventListener(WORLD_EVENT,sync);return()=>{window.removeEventListener(WORLD_CG_EVENT,changed);window.removeEventListener(WORLD_EVENT,sync);};},[session.id,chapterIndex]);
   useEffect(()=>{if(inactive){setAutoMode(false);activeVoicePlaybackRef.current?.abort();}},[inactive]);
   const isArchived = session.chapters[chapterIndex]?.archived ?? false;
 
   const userName = useMemo(() => resolveUserIdentity(characterId, "vn")?.name ?? "我", [characterId]);
-  const availableScenes = useMemo(() => worldMode ? loadVnScenes().filter(s=>s.usage!=="cg" && (!s.characterId||participantIds.includes(s.characterId))) : loadVnScenes(characterId), [characterId, worldMode, session.worldContext]);
+  const availableScenes = useMemo(() => worldMode ? loadVnScenes().filter(s=>s.usage!=="cg" && (!s.characterId||participantIds.includes(s.characterId))) : loadVnScenes(characterId), [characterId, worldMode, meetingContext]);
   const resolveVnAssetMap = useCallback(async(names:string[],type:"scene"|"sprite",id?:string):Promise<Record<string,string>>=>{
     if(!worldMode)return resolveOriginalVnAssetMap(names,type,id);
     if(type==="sprite")return {};
@@ -1401,7 +1402,7 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
         <button className={worldStyles.meetingStar} aria-label="星空章节图" onClick={e=>{e.stopPropagation();onOpenChapters?.();}}><Stars size={19}/></button>
         <div className={worldStyles.meetingTools} onClick={e=>e.stopPropagation()}>
           {cgImage&&<button aria-label={showCg?"切回场景和立绘":"显示剧情插画"} aria-pressed={showCg} onClick={()=>setShowCg(v=>!v)}>{showCg?<Eye size={18}/>:<EyeOff size={18}/>}</button>}
-          <button aria-label="剧情生图" disabled={isGenerating} onClick={()=>{const message=[...loadVnMessagesForChapter(session.id,chapterIndex)].reverse().find(m=>m.role==="assistant");onImage?.({kind:"cg",worldId:session.worldContext?.worldId,characterId,sessionId:session.id,chapterIndex,sourceMessageId:message?.id,variantId:message?.selectedVariantId,sceneName:currentScene,context:allFrames.slice(Math.max(0,frameIdx-12),frameIdx+1).map(f=>`${f.speaker||"旁白"}：${f.text}`).join("\n")});}}><Images size={19}/></button>
+          <button aria-label="剧情生图" disabled={isGenerating} onClick={()=>{const message=[...loadVnMessagesForChapter(session.id,chapterIndex)].reverse().find(m=>m.role==="assistant");onImage?.({kind:"cg",worldId:meetingContext?.worldId,characterId,sessionId:session.id,chapterIndex,sourceMessageId:message?.id,variantId:message?.selectedVariantId,sceneName:currentScene,context:allFrames.slice(Math.max(0,frameIdx-12),frameIdx+1).map(f=>`${f.speaker||"旁白"}：${f.text}`).join("\n")});}}><Images size={19}/></button>
           <button aria-label="更多见面工具" aria-expanded={moreTools} onClick={()=>setMoreTools(v=>!v)}><MoreHorizontal size={21}/></button>
           {moreTools&&<nav className={worldStyles.moreTools} aria-label="见面工具"><button onClick={()=>{setHideDialogue(v=>!v);setMoreTools(false);}}><EyeOff size={16}/>{hideDialogue?"显示对白":"隐藏对白"}</button><button onClick={()=>setAutoMode(v=>!v)}>{autoMode?<Pause size={16}/>:<Play size={16}/>}自动播放</button><button onClick={handleVoiceToggle}><Volume2 size={16}/>{voiceAutoEnabled?"关闭语音":"开启语音"}</button><button onClick={()=>{setShowReplayConfirm(true);setMoreTools(false);}}><RotateCcw size={16}/>章节回放</button><button onClick={()=>{setShowScenePicker(true);setMoreTools(false);}}><MapPin size={16}/>切换场景</button><button onClick={()=>{setHistoryOpen(true);setMoreTools(false);}}><Clock size={16}/>本章记录</button></nav>}
         </div>
@@ -1499,7 +1500,7 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
       {showScenePicker && <VnMapView characterId={characterId} onClose={() => setShowScenePicker(false)}
         onChoose={name => { handleSceneSwitch(name); setShowScenePicker(false); }} />}
       {roundReviewOpen && <VnRoundReview characterId={characterId} sessionId={session.id} chapterIndex={chapterIndex} onClose={() => setRoundReviewOpen(false)} onHistory={worldMode?()=>{setRoundReviewOpen(false);setHistoryOpen(true);}:undefined} onAdopt={() => { rebuildFrames(); const latest = [...loadVnMessagesForChapter(session.id, chapterIndex)].reverse().find(m => m.role === "assistant"); const parsed = latest ? parseVnResponse(latest.rawContent) : null; setCurrentOptions(parsed?.options ?? null); setWaitingForInput(true); }} />}
-      {settingsOpen && worldMode && <div className={worldStyles.layer}><WorldSettings initialTab="story" worldId={session.worldContext?.worldId} characterId={characterId} sessionId={session.id} chapterIndex={chapterIndex} onClose={()=>setSettingsOpen(false)} onMeet={onWorldMeet} onChapter={onWorldChapter} onImage={onImage} onStatus={()=>{setSettingsOpen(false);setStatusSettingsOpen(true);}} onUseImage={async image=>{const {selectWorldChapterImage}=await import("@/lib/world-image");await selectWorldChapterImage(image,"chapter",currentScene);}}/></div>}
+      {settingsOpen && worldMode && <div className={worldStyles.layer}><WorldSettings initialTab="story" worldId={meetingContext?.worldId} characterId={characterId} sessionId={session.id} chapterIndex={chapterIndex} onClose={()=>setSettingsOpen(false)} onMeet={onWorldMeet} onChapter={onWorldChapter} onImage={onImage} onStatus={()=>{setSettingsOpen(false);setStatusSettingsOpen(true);}} onUseImage={async image=>{const {selectWorldChapterImage}=await import("@/lib/world-image");await selectWorldChapterImage(image,"chapter",currentScene);}}/></div>}
       {settingsOpen && !worldMode && <VnGenerationSettings inactive={statusSettingsOpen} characterId={characterId} onClose={() => setSettingsOpen(false)}
         onStatus={() => setStatusSettingsOpen(true)} />}
 

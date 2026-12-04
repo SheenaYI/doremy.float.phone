@@ -7,6 +7,7 @@ import { loadAppModule } from "@/lib/app-module-loader";
 import { AppLaunchBoundary } from "./app-launch-boundary";
 import { ArrowRight } from "lucide-react";
 
+import { LivingRuntime } from "./living/living-runtime";
 import { AccountGate } from "@/components/auth/account-gate";
 import { PhoneAccessGate } from "./phone-access-gate";
 import { MapleSplash } from "./maple-splash";
@@ -219,7 +220,7 @@ export function MainApp() {
         <SplashScreen ready={hydrated && Boolean(Runtime)} error={runtimeError} onRetry={() => setInitAttempt(n => n + 1)} onEnter={() => setSplashDismissed(true)} />
       ) : (
         <main className="app-root">
-          <PhoneAccessGate><AppLaunchBoundary label="桌面">
+          <PhoneAccessGate><LivingRuntime/><AppLaunchBoundary label="桌面">
             <Runtime
               initialThemeProfile={preparedDesktopTheme?.profile}
               initialThemeAssets={preparedDesktopTheme?.assets}

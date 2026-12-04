@@ -1,4 +1,5 @@
 export type DataModuleId =
+  | "living"
   | "chat"
   | "settings"
   | "characters"

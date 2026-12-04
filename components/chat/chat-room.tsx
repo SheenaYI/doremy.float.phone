@@ -6809,7 +6809,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                         onToolHistoryCleared={syncMessagesFromStorage}
                         offlineHistoryBusy={isOfflineGenerating}
                         onOfflineHistoryCleared={() => {
-                            setOfflineTurns([]);
+                            setOfflineTurns(loadChatOfflineTurns(session.id));
                             setOfflineVisibleCount(OFFLINE_INITIAL_LOAD);
                             setPendingOfflineUserText("");
                             offlineGenerationInputRef.current = "";
@@ -6817,7 +6817,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                             setContextMenuAnchor(null);
                             setEditingOfflineTarget(null);
                             setEditingOfflineContent("");
-                            showChatToast("已清空线下聊天记录");
+                            showChatToast("已清理所选线下聊天记录");
                         }}
                         onDeleteFriend={() => onBack()}
                         onSessionDeleted={() => {

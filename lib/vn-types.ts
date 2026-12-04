@@ -71,6 +71,7 @@ export type VnVolume = {
 };
 
 export type VnSession = {
+  meetingContext?: import("./world-types").WorldMeetingContext;
   worldContext?: import("./world-types").WorldMeetingContext;
   id: string;
   characterId: string;

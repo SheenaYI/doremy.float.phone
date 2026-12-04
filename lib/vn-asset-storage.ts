@@ -4,8 +4,9 @@
 
 import { hasVnAssetReference } from "./vn-asset-references";
 import { saveThemeAssetFromBlob, deleteThemeAsset, getThemeAssetMap } from "./theme-storage";
-import { kvGet, kvSet, registerKvMigration } from "./kv-db";
+import { kvGet, kvSet, registerKvMigration, isKvHydrated } from "./kv-db";
 
+export const VN_ASSETS_UPDATED_EVENT = 'vn-assets-updated';
 const SCENES_KEY = "ai_phone_vn_scenes_v1";
 const SPRITES_KEY = "ai_phone_vn_sprites_v1";
 registerKvMigration(SCENES_KEY);
@@ -62,6 +63,25 @@ function readSprites(): VnSpriteAsset[] {
 function writeSprites(sprites: VnSpriteAsset[]): void {
   if (typeof window === "undefined") return;
   kvSet(SPRITES_KEY, JSON.stringify(sprites));
+  window.dispatchEvent(new Event(VN_ASSETS_UPDATED_EVENT));
+}
+
+/** VN chapters and map pins reference names, rather than the binary asset ID. */
+async function assertNamedResourceUnused(kind: 'scene' | 'sprite', name: string): Promise<void> {
+  if (!isKvHydrated()) throw new Error('本地资源仍在加载，请稍后再试');
+  const vn = await import('./vn-storage');
+  await vn.hydrateVnStorage();
+  if (!vn.isVnStorageHydrated()) throw new Error('章节数据尚未加载完成，暂不能删除资源');
+  const { parseVnResponse } = await import('./vn-parser');
+  for (const session of vn.loadVnSessions()) for (const message of vn.loadVnMessages(session.id)) {
+    for (const content of [message.rawContent, ...(message.variants || []).map(v => v.rawContent)]) {
+      if (parseVnResponse(content).frames.some(frame => kind === 'scene' ? frame.bg === name : frame.sprite === name || frame.sprite?.split('/').pop() === name.split('/').pop())) throw new Error('已有漫卷章节仍在使用这项资源，请保留；可另外添加新图片。');
+    }
+  }
+  if (kind === 'scene') {
+    const { loadVnMaps } = await import('./vn-map-storage');
+    if (loadVnMaps().some(map => map.pins.some(pin => pin.sceneName === name))) throw new Error('地图地标仍在使用这个场景，请先更改地标关联。');
+  }
 }
 
 // ── Scene CRUD ──
@@ -90,8 +110,13 @@ export async function deleteVnScene(id: string): Promise<void> {
   const scenes = readScenes();
   const idx = scenes.findIndex((s) => s.id === id);
   if (idx === -1) return;
-  const [removed] = scenes.splice(idx, 1);
-  writeScenes(scenes);
+  const removed = scenes[idx];
+  await assertNamedResourceUnused('scene', removed.name);
+  const fresh = readScenes();
+  const current = fresh.find(scene => scene.id === id);
+  if (!current) return;
+  if (current.name !== removed.name || current.assetId !== removed.assetId) throw new Error('资源已变化，请重新选择后再删除');
+  writeScenes(fresh.filter(scene => scene.id !== id));
   if (!hasVnAssetReference(removed.assetId)) await deleteThemeAsset(removed.assetId);
 }
 
@@ -121,8 +146,13 @@ export async function deleteVnSprite(id: string): Promise<void> {
   const sprites = readSprites();
   const idx = sprites.findIndex((s) => s.id === id);
   if (idx === -1) return;
-  const [removed] = sprites.splice(idx, 1);
-  writeSprites(sprites);
+  const removed = sprites[idx];
+  await assertNamedResourceUnused('sprite', removed.key);
+  const fresh = readSprites();
+  const current = fresh.find(sprite => sprite.id === id);
+  if (!current) return;
+  if (current.key !== removed.key || current.assetId !== removed.assetId) throw new Error('资源已变化，请重新选择后再删除');
+  writeSprites(fresh.filter(sprite => sprite.id !== id));
   if (!hasVnAssetReference(removed.assetId)) await deleteThemeAsset(removed.assetId);
 }
 
@@ -146,7 +176,7 @@ export function updateVnSpriteLayout(id: string, layout: VnAssetLayout): void {
 
 // ── Layout lookup for rendering ──
 
-function findSpriteAsset(sprites: VnSpriteAsset[], key: string, characterId?: string): VnSpriteAsset | undefined {
+export function findSpriteAsset(sprites: VnSpriteAsset[], key: string, characterId?: string): VnSpriteAsset | undefined {
   const nameAfterSlash = key.includes("/") ? key.split("/").pop()! : key;
   const candidates = characterId
     ? sprites.filter((s) => s.characterId === characterId || s.characterId === "")

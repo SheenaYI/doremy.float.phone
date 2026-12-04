@@ -1,3 +1,4 @@
+import { isInChatHistoryRange, type ChatHistoryRange } from "./chat-history-range";
 import { recordPerformanceMetric } from "./performance-diagnostics";
 // lib/chat-storage.ts
 
@@ -120,6 +121,7 @@ export type ChatMessage = {
     toolExecutionId?: string; // Links visible tool attachments to their persisted tool result
     editableResponseText?: string; // Processed text shown in the reply editor
     isRetracted?: boolean;
+    livingSyncKey?: string;
     mediaType?: "image" | "audio" | "video"
         | "red_packet" | "transfer" | "location"
         | "poke" | "sticker" | "quote" | "dice"
@@ -161,6 +163,7 @@ export type ChatMessage = {
     listeningContext?: import("./music-listening").MusicListeningContext | null;
     mediaUrl?: string;
     mediaData?: {
+        livingImageAssetId?: string;
         reversePhoneInvite?: { characterId: string; userIdentityId: string | null; status: "pending" | "running" | "completed" | "stopped" | "failed"; recordId?: string; error?: string };
         callEndMarker?: boolean;
         amount?: number;          // 红包/转账金额
@@ -1498,6 +1501,10 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     status?: ChatMessageStatus;
     createdAt?: string;
 }): ChatMessage {
+    if (msg.livingSyncKey) {
+        const previous = _messagesCache.find(m => m.sessionId === msg.sessionId && m.livingSyncKey === msg.livingSyncKey);
+        if (previous) return previous;
+    }
     // 一起听/歌词上下文：与上游同一契约 —— 只在「用户主动发言」时尝试捕获。
     //
     // 三条排除都是有意的：
@@ -1512,7 +1519,7 @@ export function pushChatMessage(msg: Omit<ChatMessage, "id" | "createdAt" | "sta
     let newMsg: ChatMessage = {
         ...msg,
         listeningContext,
-        id: createMessageId(),
+        id: msg.livingSyncKey ? `life_${encodeURIComponent(msg.livingSyncKey)}` : createMessageId(),
         createdAt: msg.createdAt || new Date().toISOString(),
         order: getNextMessageOrder(msg.sessionId),
         status: msg.status || "sent"
@@ -1956,13 +1963,12 @@ export function deleteChatMessagesFrom(messageId: string) {
     dispatchDeletedMessages(deletedMessages);
 }
 
-export function deleteChatMessagesByIds(sessionId: string, messageIds: string[]): number {
+export function deleteChatMessagesByIds(sessionId: string, messageIds: string[], expandRelated = true): number {
     const targetIds = new Set(messageIds);
     if (targetIds.size === 0) return 0;
 
-    const deletedMessages = expandToolExecutionDeleteSet(
-        _messagesCache.filter(m => m.sessionId === sessionId && targetIds.has(m.id)),
-    );
+    const selectedMessages = _messagesCache.filter(m => m.sessionId === sessionId && targetIds.has(m.id));
+    const deletedMessages = expandRelated ? expandToolExecutionDeleteSet(selectedMessages) : selectedMessages;
     const deletedIds = deletedMessages.map(m => m.id);
     if (deletedIds.length === 0) return 0;
 
@@ -2041,6 +2047,11 @@ export function deleteChatMessagesBefore(sessionId: string, cutoffIso: string): 
         })
         .map(message => message.id);
     return deleteChatMessagesByIds(sessionId, ids);
+}
+
+export function deleteChatMessagesInRange(sessionId: string, range: ChatHistoryRange, now = Date.now()): number {
+    const ids = _messagesCache.filter(message => message.sessionId === sessionId && isInChatHistoryRange(message.createdAt, range, now)).map(message => message.id);
+    return deleteChatMessagesByIds(sessionId, ids, false);
 }
 
 export function clearChatSessionMessages(sessionId: string) {
