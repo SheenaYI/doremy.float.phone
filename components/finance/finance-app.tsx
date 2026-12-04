@@ -7,6 +7,7 @@ import { marketClock, marketDay, securities, tradeBasis, type Candle, type Marke
 import { kvGet, kvSet } from "@/lib/kv-db";
 import { loadWalletState, tradeWalletInvestment, transferWalletInvestment, WALLET_UPDATED_EVENT } from "@/lib/wallet-storage";
 import styles from "./finance.module.css";
+import FinancePartners from "./finance-partners";
 
 type Order =
     | { kind: "deposit" | "withdraw"; id: string; cents: number }
@@ -14,7 +15,7 @@ type Order =
 
 const SECTORS = ["全部", "自选", ...new Set(securities.map(stock => stock.sector))];
 const PREF_KEY = "finance-display-v1";
-const DEFAULT_PREFS = { light: false, redUp: true, watch: [] as string[] };
+const DEFAULT_PREFS = { light: false, redUp: true, aliases: true, watch: [] as string[] };
 const sign = (cents: number) => (cents > 0 ? "+" : cents < 0 ? "−" : "") + yuan(Math.abs(cents));
 const shortDate = (timestamp: string) => `${marketDay(timestamp).slice(5)} ${marketClock(timestamp)}`;
 
@@ -22,18 +23,21 @@ function loadDisplay(): typeof DEFAULT_PREFS {
     try {
         const candidate = JSON.parse(kvGet(PREF_KEY) || "{}");
         return {
-            light: candidate.light === true, redUp: candidate.redUp !== false,
+            light: candidate.light === true, redUp: candidate.redUp !== false, aliases: candidate.aliases !== false,
             watch: Array.isArray(candidate.watch) ? candidate.watch.filter((item: unknown): item is string => typeof item === "string") : [],
         };
     } catch { return DEFAULT_PREFS; }
 }
 
-export default function FinanceApp({ onClose, onWallet, initialTab = "market" }: {
+export default function FinanceApp({ onClose, onWallet, onCheckPhone, initialTab = "market", initialScope = "mine" }: {
     onClose: () => void;
     onWallet: () => void;
+    onCheckPhone: () => void;
+    initialScope?: "mine" | "partner" | "compare";
     initialTab?: "market" | "account";
 }) {
     const [tab, setTab] = useState<"market" | "account">(initialTab);
+    const [scope, setScope] = useState(initialScope);
     const [wallet, setWallet] = useState(loadWalletState);
     const [display, setDisplay] = useState(loadDisplay);
     const [sector, setSector] = useState("全部");
@@ -96,8 +100,10 @@ export default function FinanceApp({ onClose, onWallet, initialTab = "market" }:
     const list = securities.filter(stock => {
         if (sector === "自选" && !display.watch.includes(stock.symbol)) return false;
         if (sector !== "全部" && sector !== "自选" && stock.sector !== sector) return false;
-        return !query.trim() || `${stock.name} ${stock.symbol}`.toLowerCase().includes(query.trim().toLowerCase());
+        return !query.trim() || `${stock.name} ${stock.alias} ${stock.symbol}`.toLowerCase().includes(query.trim().toLowerCase());
     });
+
+    const stockName = (stock: Security | undefined) => stock ? (display.aliases ? stock.alias : stock.name) : undefined;
 
     function changeDisplay(patch: Partial<typeof display>) {
         const next = { ...display, ...patch };
@@ -182,10 +188,11 @@ export default function FinanceApp({ onClose, onWallet, initialTab = "market" }:
         <main ref={content} className={styles.content}>
             {selected ? <>
                 <div className={styles.titleRow}>
-                    <div><p className={styles.kicker}>{selected.symbol.slice(2)} · {selected.sector === "指数" ? "指数" : selected.symbol.startsWith("sh") ? "上海证券交易所" : "深圳证券交易所"}</p><h1>{selected.name}</h1></div>
+                    <div><p className={styles.kicker}>{selected.symbol.slice(2)} · {selected.sector === "指数" ? "指数" : selected.symbol.startsWith("sh") ? "上海证券交易所" : "深圳证券交易所"}</p><h1>{stockName(selected)}</h1></div>
                     <button className={styles.iconButton} type="button" aria-label="自选" aria-pressed={display.watch.includes(selected.symbol)} onClick={() => changeDisplay({ watch: display.watch.includes(selected.symbol) ? display.watch.filter(item => item !== selected.symbol) : [...display.watch, selected.symbol] })}><Star size={19} fill={display.watch.includes(selected.symbol) ? "currentColor" : "none"}/></button>
                 </div>
                 <section className={styles.panel}>
+                    {display.aliases && <p className={styles.caption}>行情映射 · {selected.name}</p>}
                     <div className={styles.titleRow}><div><span className={styles.caption}>{selected.sector === "指数" ? "最新点位" : "最新报价 · CNY"}</span><strong className={styles.heroValue}>{quote ? (selected.sector === "指数" ? (quote.cents / 100).toFixed(2) : yuan(quote.cents)) : "—"}</strong></div><QuoteChange quote={quote}/></div>
                     <p className={styles.caption}>{quote ? `腾讯证券 · ${shortDate(quote.observedAt)} 北京时间${quote.suspended ? " · 无成交报价" : ""}` : "暂无报价"}</p>
                     <DailyChart key={selected.symbol} symbol={selected.symbol}/>
@@ -201,25 +208,31 @@ export default function FinanceApp({ onClose, onWallet, initialTab = "market" }:
                     {securities.filter(stock => stock.sector === "指数").map(stock => {
                         const snapshot = quotes.get(stock.symbol);
                         return <button type="button" key={stock.symbol} className={styles.panel} onClick={() => showStock(stock)}>
-                            <span>{stock.name}</span><strong>{snapshot ? (snapshot.cents / 100).toFixed(2) : "—"}</strong><QuoteChange quote={snapshot}/>
+                            <span>{stockName(stock)}</span><strong>{snapshot ? (snapshot.cents / 100).toFixed(2) : "—"}</strong><QuoteChange quote={snapshot}/>
                         </button>;
                     })}
                 </div>
                 <p className={styles.caption}>腾讯证券 · {board ? `拉取于 ${marketClock(board.fetchedAt)}（北京时间，报价可能延迟）` : loading ? "正在读取行情" : "暂无报价"}</p>
                 <div className={styles.sectionTitle}><h2>精选股票</h2><span>沪深 A 股 · CNY</span></div>
-                <input className={styles.search} aria-label="搜索精选股票" placeholder="搜索名称或代码" value={query} onChange={event => setQuery(event.target.value)}/>
+                <input className={styles.search} aria-label="搜索精选股票" placeholder="搜索化名、原名或代码" value={query} onChange={event => setQuery(event.target.value)}/>
                 <div className={styles.filters} aria-label="行业筛选">{SECTORS.map(item => <button type="button" key={item} aria-pressed={item === sector} onClick={() => setSector(item)}>{item}</button>)}</div>
                 <div className={styles.tableHeader}><span>公司 / 代码</span><span>最新价 / 涨跌</span></div>
                 {list.filter(stock => stock.sector !== "指数" || sector !== "全部").map(stock => {
                     const snapshot = quotes.get(stock.symbol);
                     return <button type="button" key={stock.symbol} className={styles.stockRow} onClick={() => showStock(stock)}>
-                        <span><strong>{stock.name}</strong><small>{stock.symbol.slice(2)} · {stock.sector}</small></span>
+                        <span><strong>{stockName(stock)}</strong><small>{stock.symbol.slice(2)} · {stock.sector}</small></span>
                         <span><strong>{snapshot ? (snapshot.cents / 100).toFixed(2) : "—"}</strong><QuoteChange quote={snapshot}/></span><ChevronRight size={15}/>
                     </button>;
                 })}
                 {!list.length && <p className={styles.empty}>{sector === "自选" && !query ? "在股票详情点星标，即可加入自选。" : "没有匹配的标的。"}</p>}
             </> : <>
                 <div className={styles.titleRow}><div><p className={styles.kicker}>PORTFOLIO OVERVIEW</p><h1>财富管理.</h1></div><button className={styles.iconButton} type="button" aria-label="打开钱包" onClick={onWallet}><Wallet size={20}/></button></div>
+                <div className={styles.scopes} aria-label="投资账户视图">
+                    <button type="button" aria-pressed={scope === "mine"} onClick={() => setScope("mine")}>我的账户</button>
+                    <button type="button" aria-pressed={scope === "partner"} onClick={() => setScope("partner")}>他的账户</button>
+                    <button type="button" aria-pressed={scope === "compare"} onClick={() => setScope("compare")}>组合对比</button>
+                </div>
+                {scope !== "mine" ? <FinancePartners mode={scope} ownAccount={account} aliases={display.aliases} onCheckPhone={onCheckPhone} /> : <>
                 <section className={styles.panel}>
                     <span className={styles.caption}>我的账户 · 总资产 / CNY</span>
                     <strong className={styles.heroValue}>{overview.equity === null ? "—" : yuan(overview.equity)}</strong>
@@ -238,7 +251,7 @@ export default function FinanceApp({ onClose, onWallet, initialTab = "market" }:
                 {overview.positions.map(position => {
                     const stock = securities.find(item => item.symbol === position.symbol);
                     return <button type="button" key={position.symbol} className={styles.stockRow} disabled={!stock} onClick={() => { if (stock) showStock(stock); }}>
-                        <span><strong>{stock?.name || position.symbol}</strong><small>{position.shares} 股 · 均价 {yuan(Math.round(position.costCents / position.shares))}</small></span>
+                        <span><strong>{stockName(stock) || position.symbol}</strong><small>{position.shares} 股 · 均价 {yuan(Math.round(position.costCents / position.shares))}</small></span>
                         <span><strong>{position.value === null ? "—" : yuan(position.value)}</strong><small data-move={position.unrealized === null ? 0 : Math.sign(position.unrealized)}>{position.unrealized === null ? "—" : sign(position.unrealized)}</small></span>
                         <ChevronRight size={15}/>
                     </button>;
@@ -247,11 +260,12 @@ export default function FinanceApp({ onClose, onWallet, initialTab = "market" }:
                 {!account.entries.length && <p className={styles.empty}>暂无划转或成交记录。</p>}
                 {account.entries.slice(0, 30).map(item => {
                     const title = item.kind === "deposit" ? "钱包转入" : item.kind === "withdraw" ? "转回钱包" :
-                        `${item.kind === "buy" ? "买入" : "卖出"} ${"quote" in item ? securities.find(stock => stock.symbol === item.quote.symbol)?.name || item.quote.symbol : ""}`;
+                        `${item.kind === "buy" ? "买入" : "卖出"} ${"quote" in item ? stockName(securities.find(stock => stock.symbol === item.quote.symbol)) || item.quote.symbol : ""}`;
                     const direction = item.kind === "deposit" || item.kind === "sell" ? 1 : -1;
                     return <div className={styles.timeline} key={item.id}><span><strong>{title}</strong><small>{shortDate(item.at)}{("shares" in item) && ` · ${item.shares} 股 @ ${yuan(item.quote.cents)} · 费 ${yuan(item.feeCents)}`}</small></span>
                         <b>{sign(direction * item.cents - ("feeCents" in item ? item.feeCents : 0))}</b></div>;
                 })}
+                </>}
             </>}
             <div aria-live="polite" className={styles.notice}>{notice || marketError}</div>
         </main>
@@ -262,18 +276,19 @@ export default function FinanceApp({ onClose, onWallet, initialTab = "market" }:
         {settings && <Sheet title="金融设置" onClose={() => setSettings(false)}>
             <p className={styles.caption}>投资账户使用 Float 钱包内的虚拟资金，所有成交仅记在本机账本。</p>
             <div className={styles.setting}><span>浅色主题</span><input type="checkbox" checked={display.light} onChange={event => changeDisplay({ light: event.target.checked })} aria-label="浅色主题"/></div>
+            <div className={styles.setting}><span>使用标的化名</span><input type="checkbox" checked={display.aliases} onChange={event => changeDisplay({ aliases: event.target.checked })} aria-label="使用标的化名"/></div>
             <div className={styles.setting}><span>红涨绿跌</span><input type="checkbox" checked={display.redUp} onChange={event => changeDisplay({ redUp: event.target.checked })} aria-label="红涨绿跌"/></div>
         </Sheet>}
         {entry && <Sheet title={review ? `确认${entryName}` : entryName} onClose={() => { if (!busy) { setEntry(null); setReview(null); } }}>
             {!review && <form className={styles.form} onSubmit={event => { event.preventDefault(); prepare(); }}>
-                <p className={styles.caption}>{isTrade ? `${selected?.name} · ${quote ? yuan(quote.cents) : "—"} / 股${entry === "sell" ? ` · 可卖 ${availableShares} 股` : ""}` : `可用 ${yuan(entry === "deposit" ? Math.round(wallet.balance * 100) : account.cashCents)}`}</p>
+                <p className={styles.caption}>{isTrade ? `${stockName(selected ?? undefined)} · ${quote ? yuan(quote.cents) : "—"} / 股${entry === "sell" ? ` · 可卖 ${availableShares} 股` : ""}` : `可用 ${yuan(entry === "deposit" ? Math.round(wallet.balance * 100) : account.cashCents)}`}</p>
                 <label>{isTrade ? "股数" : "金额（CNY）"}<input required inputMode={isTrade ? "numeric" : "decimal"} value={input} onChange={event => setInput(event.target.value)} /></label>
                 {isTrade && <p className={styles.caption}>{entry === "buy" && (selected?.symbol.startsWith("sh688") ? "至少买入 200 股。" : "按 100 股的整数倍买入。")}新买入股票按报价交易日 T+1 解锁。</p>}
                 <button type="submit" className={styles.primary}>核对{isTrade ? "交易" : "划转"}</button>
             </form>}
             {review && <div className={styles.form}>
                 {"shares" in review && fees ? <>
-                    <p>{selected?.name} · {review.shares} 股 × {yuan(review.quote.cents)}</p>
+                    <p>{stockName(selected ?? undefined)} · {review.shares} 股 × {yuan(review.quote.cents)}</p>
                     <p className={styles.caption}>腾讯证券 · {shortDate(review.quote.observedAt)} 北京时间 · 练习手续费 {yuan(fees.fee)}（万分之三）</p>
                     <strong>{review.kind === "buy" ? "合计扣款 " + yuan(fees.gross + fees.fee) : "预计入账 " + yuan(fees.gross - fees.fee)}</strong>
                     <p className={styles.caption}>这是一笔本地虚拟成交，不会向证券市场发送委托。</p>

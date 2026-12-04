@@ -260,3 +260,25 @@ button.primary { color: var(--fin-button-ink); background: var(--fin-button); bo
 .allocation p + p i { background: var(--fin-allocation-cash); }
 .allocationRing { display: grid; place-items: center; width: 64px; aspect-ratio: 1; border-radius: 50%; }
 .allocationRing::after { content: ""; width: 76%; aspect-ratio: 1; border-radius: 50%; background: var(--fin-panel); }
+
+.scopes { display:flex; gap:10px; padding-bottom:10px; }
+.scopes button {
+    flex:1; min-height:44px; border:0; border-bottom:2px solid transparent; padding:5px;
+    font-size:12px; color:var(--fin-muted); background:transparent;
+}
+.scopes [aria-pressed="true"] { border-color:var(--fin-gold); color:var(--fin-gold); font-weight:650; }
+.partnerSelect { display:flex; align-items:center; gap:10px; margin:0 0 12px; color:var(--fin-muted); font-size:12px; }
+.partnerSelect select { flex:1; border:1px solid var(--fin-line); border-radius:6px; padding:9px; min-width:0; min-height:44px; color:var(--fin-ink); background:var(--fin-panel); font-size:16px; }
+.snapshotBar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; font-size:11px; color:var(--fin-muted); }
+.partner .timeline span { min-width:0; overflow-wrap:anywhere; }
+.returnBars { display:grid; gap:10px; margin:14px 0; }
+.returnBars > div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:baseline; font-size:13px; }
+.returnBars span { overflow-wrap:anywhere; }
+.returnTrack { grid-column:1/-1; height:9px; position:relative; border-radius:4px; background:var(--fin-line); }
+.returnTrack::before { content:""; position:absolute; left:50%; top:-2px; bottom:-2px; border-left:1px solid var(--fin-muted); }
+.returnTrack i { position:absolute; top:0; bottom:0; border-radius:2px; background:var(--fin-allocation-cash); }
+.returnTrack i[data-owner="partner"] { background:var(--fin-gold); }
+.comparison { width:100%; border-collapse:collapse; font-size:12px; }
+.comparison :is(th,td) { padding:10px 0 10px 7px; border-top:1px solid var(--fin-line); text-align:right; }
+.comparison :is(th,td):first-child { padding-left:0; text-align:left; }
+.comparison th { font-weight:550; color:var(--fin-muted); }

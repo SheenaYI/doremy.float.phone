@@ -1,5 +1,6 @@
 import { CHECKPHONE_CHATGPT_PROMPT, normalizeChatGptPayload, type CheckPhoneChatGptPayload } from "./checkphone-chatgpt";
-import { buildCharacterLedgerAssetsPayload } from "./economy/character-ledger";
+import { buildCharacterLedgerAssetsPayload, loadCharacterLedger } from "./economy/character-ledger";
+import type { MarketBoard } from "./finance-market";
 import { loadCharacters } from "./character-storage";
 import { normalizeBilingualTextInput, splitBilingualText } from "./bilingual-text";
 import { previewMessagesForApi, sendLLMRequest } from "./chat-engine";
@@ -5500,7 +5501,16 @@ export async function generateCheckPhoneAssets(
   /* 资产页不再用 LLM 编造：角色账本是唯一真相。没有收入就显示空账本，
      等角色通过经济事件/工具入账。 */
   const characterName = loadCharacters().find(item => item.id === characterId)?.name || "角色";
+  let board: MarketBoard | null = null;
+  if (loadCharacterLedger(characterId)?.investment) {
+    try {
+      const response = await fetch("/api/finance", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      if (response.ok) board = await response.json() as MarketBoard;
+    } catch { /* An unavailable public feed does not block a private asset snapshot. */ }
+  }
   const ledgerPayload = buildCharacterLedgerAssetsPayload(characterId, characterName);
+  const investment = loadCharacterLedger(characterId)?.investment;
+  if (investment) ledgerPayload.investment = { ...investment, capturedAt: new Date().toISOString(), board };
   void previousPayload;
   void previousUpdatedAt;
   return {

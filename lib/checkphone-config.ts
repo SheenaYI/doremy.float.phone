@@ -1,3 +1,5 @@
+import type { InvestmentSnapshot } from "./finance-character";
+
 export type CheckPhoneAppId =
   | "phone"
   | "messages"
@@ -251,6 +253,7 @@ export type CheckPhoneAssetsPayload = {
   headline: CheckPhoneAssetHeadline;
   accounts: CheckPhoneAssetAccount[];
   activities: CheckPhoneAssetActivity[];
+  investment?: InvestmentSnapshot;
 };
 
 export type CheckPhoneShoppingTone = "ivory" | "mist" | "blush" | "graphite";

@@ -28,6 +28,7 @@ export type FinanceEntry = {
     cents: number;
     feeCents: number;
     realizedCents: number;
+    reason?: string;
     cashAfter: number;
 };
 
@@ -78,7 +79,7 @@ export function tradableShares(position: Position | undefined, day: string) {
 
 export function placeFinanceTrade(
     account: FinanceAccount,
-    order: { id: string; side: Side; shares: number; quote: MarketQuote; fetchedAt: number },
+    order: { id: string; side: Side; shares: number; quote: MarketQuote; fetchedAt: number; reason?: string },
     now = Date.now(),
 ): FinanceAccount {
     if (account.entries.some(entry => entry.id === order.id)) return account;
@@ -101,25 +102,15 @@ export function placeFinanceTrade(
         throw new Error("该报价早于最近一笔成交，请刷新");
     }
 
-    let updated: Position;
-    let realizedCents = 0;
     const cashCents = account.cashCents + (side === "buy" ? -gross - fee : gross - fee);
-    const pendingShares = position?.pendingDay === day ? position.pendingShares : 0;
-    if (side === "buy") {
-        if (cashCents < 0) throw new Error("投资可用资金不足，请先从钱包转入");
-        updated = {
-            symbol: quote.symbol, shares: (position?.shares ?? 0) + shares, costCents: (position?.costCents ?? 0) + gross + fee,
-            pendingShares: pendingShares + shares, pendingDay: day,
-        };
-    } else {
+    if (side === "buy" && cashCents < 0) throw new Error("投资可用资金不足，请先转入");
+    if (side === "sell") {
         if (!position || shares > tradableShares(position, day)) throw new Error("可卖股数不足，新买入的股票按报价交易日 T+1 解锁");
         if (shares !== position.shares && (lot === 200 ? shares < 200 : shares % 100 !== 0)) {
             throw new Error(lot === 200 ? "科创板不足 200 股的余额须一次卖出" : "不足 100 股的余额须一次卖出");
         }
-        const soldCost = shares === position.shares ? position.costCents : Math.round(position.costCents * (shares / position.shares));
-        realizedCents = gross - fee - soldCost;
-        updated = { ...position, shares: position.shares - shares, costCents: position.costCents - soldCost };
     }
+    const { updated, realizedCents } = applyFill(quote.symbol, position, side, shares, gross, fee, day);
     if (![cashCents, updated.shares, updated.costCents, updated.pendingShares].every(Number.isSafeInteger)) {
         throw new Error("金额或数量超出可记录范围");
     }
@@ -129,9 +120,49 @@ export function placeFinanceTrade(
         positions: [...account.positions.filter(item => item.symbol !== updated.symbol), ...(updated.shares ? [updated] : [])],
         entries: [{
             id, kind: side, at: new Date(now).toISOString(), quote, basis, shares, cents: gross,
-            feeCents: fee, realizedCents, cashAfter: cashCents,
+            feeCents: fee, realizedCents, cashAfter: cashCents, reason: order.reason?.trim().slice(0, 280) || undefined,
         }, ...account.entries],
     };
+}
+
+function applyFill(symbol: string, position: Position | undefined, side: Side, shares: number, gross: number, fee: number, day: string) {
+    const current: Position = position ?? { symbol, shares: 0, costCents: 0, pendingShares: 0, pendingDay: "" };
+    if (side === "buy") {
+        return {
+            updated: {
+                symbol, shares: current.shares + shares, costCents: current.costCents + gross + fee,
+                pendingShares: (current.pendingDay === day ? current.pendingShares : 0) + shares, pendingDay: day,
+            },
+            realizedCents: 0,
+        };
+    }
+    const soldCost = shares === current.shares ? current.costCents : Math.round(current.costCents * (shares / current.shares));
+    return {
+        updated: { ...current, shares: current.shares - shares, costCents: current.costCents - soldCost },
+        realizedCents: gross - fee - soldCost,
+    };
+}
+
+export function financeAccountAt(account: FinanceAccount, at: number): FinanceAccount {
+    const entries = account.entries.filter(entry => Date.parse(entry.at) <= at);
+    if (entries.length === account.entries.length) return account;
+    const positions = new Map<string, Position>();
+    for (const entry of [...entries].reverse()) {
+        if (!("quote" in entry)) continue;
+        const { quote, kind, shares, cents, feeCents } = entry;
+        const { updated } = applyFill(quote.symbol, positions.get(quote.symbol), kind, shares, cents, feeCents, marketDay(quote.observedAt));
+        if (updated.shares) positions.set(quote.symbol, updated);
+        else positions.delete(quote.symbol);
+    }
+    return { cashCents: entries[0]?.cashAfter ?? 0, positions: [...positions.values()], entries };
+}
+
+export function investmentPerformance(account: FinanceAccount, board: MarketBoard | null) {
+    const overview = financeOverview(account, board);
+    const deposits = account.entries.filter(entry => entry.kind === "deposit");
+    const principal = deposits.reduce((sum, entry) => sum + entry.cents, 0);
+    const profit = overview.unrealized === null ? null : overview.realized + overview.unrealized;
+    return { ...overview, profit, returnPercent: principal > 0 && profit !== null ? profit / principal * 100 : null, since: deposits.at(-1)?.at };
 }
 
 export function financeOverview(account: FinanceAccount, board: MarketBoard | null) {

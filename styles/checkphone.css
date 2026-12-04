@@ -19997,3 +19997,15 @@
 .cp-chatgpt-empty h2 { margin:16px 0 0; }
 .cp-chatgpt-empty p { max-width:25em; opacity:.75; }
 .cp-chatgpt-empty button { min-height:44px; padding:10px 18px; background:#20745f; color:#fff; border:0; border-radius:12px; cursor:pointer; }
+
+.cp-assets-investment-link {
+    display:block;
+    min-height:44px;
+    margin:12px auto;
+    padding:8px 16px;
+    border:1px solid #c9bd9f;
+    border-radius:6px;
+    background:#101b30;
+    color:#f3f1ec;
+    font-size:13px;
+}

@@ -1176,6 +1176,7 @@ export function DesktopShell({ initialThemeProfile, initialThemeAssets }: Deskto
   const [notice, setNotice] = useState<string | null>(null);
   const [healthSettingsPage, setHealthSettingsPage] = useState<"api" | "data">();
   const [activeApp, setActiveApp] = useState<DesktopIconId | null>(null);
+  const [returnToFinance, setReturnToFinance] = useState(false);
   const [financeTab, setFinanceTab] = useState<"market" | "account">("market");
   const [customApps, setCustomApps] = useState<InstalledCustomApp[]>([]);
   // 自定义 APP 桌面图标样式偏好（global = 忽略上传图标走全局效果）
@@ -2475,7 +2476,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
     if (builtinIconId === "resources") setResourcesInitialPage("main");
     if (builtinIconId === "chat") setChatInitSessionId(null);
-    if (builtinIconId === "finance") setFinanceTab("market");
+    if (builtinIconId === "finance") { setFinanceTab("market"); setReturnToFinance(false); }
+    if (builtinIconId === "checkphone") setReturnToFinance(false);
     setActiveApp(builtinIconId);
   }
 
@@ -4249,8 +4251,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
       );
     }
 
-    if (activeApp === "finance") return <FinanceApp initialTab={financeTab} onClose={() => setActiveApp(null)} onWallet={() => setActiveApp("wallet")} />;
-    if (activeApp === "wallet") return <WalletApp onClose={() => setActiveApp(null)} onFinance={() => { setFinanceTab("account"); setActiveApp("finance"); }} />;
+    if (activeApp === "finance") return <FinanceApp initialTab={financeTab} initialScope={returnToFinance ? "partner" : "mine"} onClose={() => setActiveApp(null)} onWallet={() => setActiveApp("wallet")} onCheckPhone={() => { setReturnToFinance(true); setActiveApp("checkphone"); }} />;
+    if (activeApp === "wallet") return <WalletApp onClose={() => setActiveApp(null)} onFinance={() => { setReturnToFinance(false); setFinanceTab("account"); setActiveApp("finance"); }} />;
 
     if (activeApp === "chat") {
       return (
@@ -4389,7 +4391,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#121110;color:rgb
     }
 
     if (activeApp === "checkphone") {
-      return <CheckPhoneApp onClose={() => setActiveApp(null)} />;
+      return <CheckPhoneApp onClose={() => { if (returnToFinance) { setFinanceTab("account"); setActiveApp("finance"); } else setActiveApp(null); }} />;
     }
 
     if (activeApp === "shopping") {

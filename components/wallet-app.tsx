@@ -487,7 +487,8 @@ function CharacterLedgerCard({ character }: { character: ReturnType<typeof loadC
   const ledger = loadCharacterLedger(character.id);
   const latest = ledger?.statements?.[0];
   const now = new Date();
-  const monthRows = (ledger?.transactions || []).filter(tx => { const date = new Date(tx.at); return !Number.isNaN(date.getTime()) && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth(); });
+  const visibleTransactions = (ledger?.transactions || []).filter(tx => tx.kind !== "investment" || tx.category !== INVESTMENT_CATEGORY);
+  const monthRows = visibleTransactions.filter(tx => { const date = new Date(tx.at); return !Number.isNaN(date.getTime()) && date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth(); });
   const monthIncome = monthRows.filter(tx => tx.amount > 0).reduce((sum, tx) => sum + tx.amount, 0);
   const monthExpense = monthRows.filter(tx => tx.amount < 0).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
   const expenseCategories = monthRows.filter(tx => tx.amount < 0).reduce<Record<string, number>>((acc, tx) => { acc[tx.category] = (acc[tx.category] || 0) + Math.abs(tx.amount); return acc; }, {});
@@ -552,7 +553,7 @@ function CharacterLedgerCard({ character }: { character: ReturnType<typeof loadC
         <button type="button" disabled={loadingProfile} onClick={save} className="ui-btn ui-btn-primary shrink-0 px-4">保存</button>
       </div>
       <div className="mt-3 flex flex-col gap-1">
-        {(ledger?.transactions || []).slice(-4).reverse().map(tx => (
+        {visibleTransactions.slice(-4).reverse().map(tx => (
           <div key={tx.id} className="flex justify-between text-[11px] text-[var(--c-icon)]">
             <span>{time(tx.at)} · {tx.note || tx.category}</span>
             <span className={tx.amount < 0 ? "text-rose-500" : "text-emerald-600"}>{tx.amount < 0 ? "-" : "+"}{money(Math.abs(tx.amount))}</span>

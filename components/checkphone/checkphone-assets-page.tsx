@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCheckPhoneRefresh } from "@/lib/checkphone-refresh-tracker";
 import { ChevronLeft, RefreshCw, Trash2, Wifi } from "lucide-react";
+import { CheckPhoneInvestmentPanel } from "./checkphone-investment-panel";
 import { CheckPhoneBilingualText } from "@/components/checkphone/checkphone-bilingual-text";
 import { CheckPhoneDebugErrorCard } from "@/components/checkphone/checkphone-debug-error-card";
 import { ConfirmDialog } from "@/components/ui";
@@ -133,6 +134,7 @@ function generateTransactionNo(activity: CheckPhoneAssetActivity): string {
 
 export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPageProps) {
   const [snapshot, setSnapshot] = useState<CheckPhoneSnapshot<CheckPhoneAssetsPayload> | null>(null);
+  const [investmentOpen, setInvestmentOpen] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -148,6 +150,7 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
 
   useEffect(() => {
     let cancelled = false;
+    setInvestmentOpen(false);
     setLoaded(false);
     setError(null);
     setDebugRawOutput(null);
@@ -338,6 +341,8 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
     setSelectedActivityId(activityId);
   }
 
+  if (investmentOpen) return <CheckPhoneInvestmentPanel key={character.id} characterId={character.id} name={character.name} onBack={() => setInvestmentOpen(false)} />;
+
   return (
     <div className="cp-assets-module cp-assets-premium">
       <header className="cp-assets-appbar cp-appbar-minimal">
@@ -371,6 +376,7 @@ export function CheckPhoneAssetsPage({ character, onBack }: CheckPhoneAssetsPage
       )}
 
       <div className="cp-assets-body" ref={bodyRef}>
+        {loaded && <button type="button" className="cp-assets-investment-link" disabled={loading} onClick={() => setInvestmentOpen(true)}>角色投资账户 →</button>}
         {!loaded && <div className="cp-assets-status">Reading portfolio...</div>}
 
         {loaded && !payload && !loading && (
