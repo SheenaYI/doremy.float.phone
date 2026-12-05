@@ -1,5 +1,4 @@
 'use client';
-import { Timeline } from '@/components/data-viz/charts';
 import { CompanionJournal, GiftGallery, Journey, TaskNotebook, TimeReceipt } from './living-editorial';
 import { LifeCertificate, LifePaperReminder, LifeToast, Postbox } from './living-postbox';
 import { loadLifeNotices, readLifeNotice, postLifeNotice, syncLifePostbox, LIVING_REMINDER_EVENT } from '@/lib/living-postbox';
@@ -18,19 +17,20 @@ import { useMusicPlayerOptional } from '@/lib/music-context';
 import { loadAllTracks } from '@/lib/music-storage';
 import { LivingDashboard } from './living-dashboard';
 import { LivingDisplaySettings } from './living-display-settings';
+import { LivingCompanionStage, LivingVoiceBubble } from './living-companion-stage';
+import companionStyles from './living-companion-stage.module.css';
 import { LivingRecorder } from './living-recorder';
 import { generateImageFromConfiguredApi } from '@/lib/image-generation-service';
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ArrowLeft, Settings2, Plus, Mail, Trash2, ImagePlus } from 'lucide-react';
+import { ArrowLeft, Settings2, Plus, Mail, Trash2, ImagePlus, Loader2, Send, Sparkles } from 'lucide-react';
 import { LIVING_MODULES } from '@/lib/living-modules';
 import { livingPublicView, livingGoalProgress, assertLivingParent, loadLiving, changeLiving, addLifeItem, lifeId, today, elapsedLife, redeemLife, toggleLifeTask, LIVING_EVENT, type LifeKind, type LifeItem, type LifeSession } from '@/lib/living-store';
 import { livingFocusRecords, isFocusRunning, settleLivingFocus } from '@/lib/living-focus';
-import { lifeIsBusy, cancelLifeReply, enableLivingReminders, finishLife, replyLife, summarizeLife, syncLife, lifeAI } from '@/lib/living-engine';
+import { lifeIsBusy, cancelLifeReply, enableLivingReminders, finishLife, prepareLivingVoice, replyLife, summarizeLife, syncLife, syncLivingMessageChange, lifeAI } from '@/lib/living-engine';
 import { loadApiConfigs, loadBindingConfig, saveBindingConfig } from '@/lib/settings-storage';
 import { loadCharacters } from '@/lib/character-storage';
 import { saveThemeAssetFromBlob, getThemeAssetDataUrl } from '@/lib/theme-storage';
-import { loadMediaObjectUrl } from '@/lib/media-cache-storage';
 import { loadVnScenes, loadVnSprites } from '@/lib/vn-asset-storage';
 import { formatIsoDate } from '@/lib/calendar-utils';
 import { loadMenstrualConfig, saveMenstrualConfig, startCurrentPeriod, finishCurrentPeriod } from '@/lib/menstrual-storage';
@@ -50,10 +50,6 @@ function Asset({ id, className = '', alt = '' }: {
         set(u || ''); });
 else
     set(''); return () => { active = false; }; }, [id]); return url ? <img src={url} alt={alt} className={className}/> : null; }
-function Audio({ id }: {
-    id: string;
-}) { const [url, set] = useState(''); useEffect(() => { let current = ''; void loadMediaObjectUrl(id).then(u => { current = u || ''; set(current); }); return () => { if (current.startsWith('blob:'))
-    URL.revokeObjectURL(current); }; }, [id]); return url ? <audio controls src={url}/> : null; }
 export default function LivingApp({ onClose, onNavigate }: {
     onClose: () => void;
     onNavigate?: (id: 'calendar' | 'vnmode' | 'music') => void;
@@ -102,7 +98,9 @@ export default function LivingApp({ onClose, onNavigate }: {
     catch (e) {
         setNotice(String(e));
     } }; window.addEventListener(LIVING_EVENT, sync); const t = setInterval(() => setClock(Date.now()), 1000); return () => { window.removeEventListener(LIVING_EVENT, sync); clearInterval(t); }; }, []);
-    const chars = loadCharacters(), active = data.sessions.find(s => s.status !== 'ended'), session = data.sessions.find(s => s.id === sessionId) || active, character = chars.find(c => c.id === (session?.characterId || data.settings.characterId));
+    const chars = loadCharacters(), active = data.sessions.find(s => s.status !== 'ended'),
+        session = view === 'together' ? active : data.sessions.find(s => s.id === sessionId) || active,
+        character = chars.find(c => c.id === (session?.characterId || data.settings.characterId));
     const act = (fn: () => void) => { try {
         fn();
         setNotice('');
@@ -209,12 +207,92 @@ export default function LivingApp({ onClose, onNavigate }: {
         create: () => newItem(kind), edit: setEditing, remove: (item: LifeItem) => setRemove(item.id),
         preview: setZoomImage, link: (item: LifeItem) => { if (item.reference) void run(() => openLink(item.reference!)); },
     });
+    const onStage = view === 'together' && !!session && session.status !== 'ended';
+    const pauseTogether = () => {
+        if (!session) return;
+        if (session.status === 'active') cancelLifeReply(session.id);
+        act(() => changeLiving(d => {
+            const current = d.sessions.find(item => item.id === session.id);
+            if (!current || current.status === 'ended') return;
+            const now = Date.now();
+            if (current.status === 'active') {
+                const end = Math.max(current.lastResume, Math.min(now, current.until ?? now));
+                (current.intervals ||= []).push({ start: current.lastResume, end });
+                current.elapsed = elapsedLife(current, end);
+                current.pausedAt = now;
+                current.status = 'paused';
+                return;
+            }
+            if (isFocusRunning()) throw Error('专注仍在进行，请结束后恢复日常陪伴');
+            if (current.until) current.until += Math.max(0, now - (current.pausedAt ?? now));
+            current.lastResume = now;
+            current.nextAt = now + current.interval * 60000;
+            current.pausedAt = undefined;
+            current.status = 'active';
+        }));
+    };
+    const replyTogether = () => {
+        if (session?.status === 'active') void run(() => replyLife(session.id));
+    };
+    const appendTogetherMessage = (message: Pick<LifeSession['messages'][number], 'text' | 'image' | 'audio'>) => {
+        if (!session) return false;
+        let added = false;
+        act(() => changeLiving(d => {
+            const current = d.sessions.find(item => item.id === session.id);
+            if (current?.status !== 'active') return;
+            current.messages.push({ id: lifeId(), role: 'user', at: new Date().toISOString(), ...message });
+            added = true;
+        }));
+        if (added && session.sync === 'full')
+            void syncLivingMessageChange(session.id).catch(error => setNotice(error.message));
+        return added;
+    };
+    const updateReplyImages = (patch: Pick<Partial<LifeSession>, 'replyImages' | 'imageEvery'>) => {
+        if (!session) return;
+        act(() => changeLiving(d => {
+            const current = d.sessions.find(item => item.id === session.id);
+            if (current && current.status !== 'ended') Object.assign(current, patch);
+        }));
+    };
+    const makeKeepsake = () => {
+        if (session?.status !== 'active') return;
+        void run(async () => {
+            const prompt = await lifeAI(session.characterId, `为主题“${session.theme}”写一段适合送给用户的纪念图片提示词，只输出画面描述。`, session);
+            const result = await generateImageFromConfiguredApi({ description: prompt, characterId: session.characterId, appId: 'custom_app:float.living', persistResult: false });
+            if (!result) throw Error('请先在系统设置启用生图方案');
+            const image = await saveThemeAssetFromBlob(result.blob, 'bg');
+            changeLiving(d => d.sessions.find(item => item.id === session.id)?.messages.push({
+                id: lifeId(), role: 'assistant', kind: 'keepsake', text: '把这一刻送给你。', image, at: new Date().toISOString()
+            }));
+            await syncLife(session.id);
+        });
+    };
+    const showMessages = (current: LifeSession, compact: boolean) => current.messages.map(message => <article key={message.id}
+        className={compact ? companionStyles.bubble : styles.bubble} data-role={message.role} data-voice={message.role === 'assistant' && !!(message.audio || message.voiceOnPlay) || undefined}>
+        <small>{message.role === 'user' ? '我' : character?.name || 'TA'} · {new Date(message.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</small>
+        {message.role === 'assistant' && (message.audio || message.voiceOnPlay) &&
+            <LivingVoiceBubble id={message.audio} prepare={() => prepareLivingVoice(current.id, message.id)}/>}
+        <p>{message.text}</p>
+        {message.image && <button type="button" className={compact ? companionStyles.messageImage : undefined} aria-label="查看附图" onClick={() => setZoomImage(message.image)}><Asset id={message.image} alt="共度附图"/></button>}
+        {message.role === 'user' && message.audio && <LivingVoiceBubble id={message.audio}/>}
+        <details className={companionStyles.messageOptions}>
+            <summary aria-label="消息操作">···</summary>
+            {message.image && <button type="button" onClick={() => act(() => {
+                addLifeItem({ kind: 'gift', title: current.theme, note: message.text, cover: message.image, date: formatIsoDate(new Date(message.at)), status: 'open', owner: message.role === 'user' ? 'user' : 'character', points: 0 });
+                setToast('已收入珍藏');
+            })}>放入礼物馆</button>}
+            <button type="button" aria-pressed={!!message.favorite} onClick={() => act(() => changeLiving(d => {
+                const item = d.sessions.find(item => item.id === current.id)?.messages.find(item => item.id === message.id);
+                if (item) item.favorite = !item.favorite;
+            }))}>{message.favorite ? '已收藏' : '收藏'}</button>
+        </details>
+    </article>);
     const editorialList = ['anniversary', 'gift', 'task', 'goal', 'wish'].includes(view);
     if (view === 'memo')
         return <Memo initialNoteId={memoNoteId} livingTheme={resolvedTheme} onClose={() => go('home')} onNotice={setNotice} onMakeLifeTasks={note => { go('task'); setSourceNote(note); }}/>;
     return <div className={styles.app} data-quiet-motion={!!data.settings.reducedCeremony} data-theme={resolvedTheme} data-view={view}>
- <header className={styles.header} inert={!!(editing||remove||zoomImage||reminder||certificate)}><button aria-label="返回" onClick={() => view === 'home' ? onClose() : go('home')}><ArrowLeft size={21}/></button><h1>{({anniversary:'OUR JOURNEY',gift:'THE COLLECTION',task:'DAILY NOTES',goal:'RIPPLE & AIM',health:'RHYTHM OF LIFE',wish:'THE WISH GARDEN',account:'JOINT ACCOUNT',history:'TIME RECEIPT',journal:'MOMENTS WITH YOU'} as Record<string,string>)[view] || titles[view] || '生活'}</h1><button aria-label="生活设置" onClick={() => go('settings')}><Settings2 size={21}/></button></header>
- <div ref={scroll} className={styles.scroll} inert={!!(editing||remove||zoomImage||reminder||certificate)}>{notice && <div className={styles.notice} role="alert">{notice}</div>}
+ {!onStage && <header className={styles.header} inert={!!(editing||remove||zoomImage||reminder||certificate)}><button aria-label="返回" onClick={() => view === 'home' ? onClose() : go('home')}><ArrowLeft size={21}/></button><h1>{({anniversary:'OUR JOURNEY',gift:'THE COLLECTION',task:'DAILY NOTES',goal:'RIPPLE & AIM',health:'RHYTHM OF LIFE',wish:'THE WISH GARDEN',account:'JOINT ACCOUNT',history:'TIME RECEIPT',journal:'MOMENTS WITH YOU'} as Record<string,string>)[view] || titles[view] || '生活'}</h1><button aria-label="生活设置" onClick={() => go('settings')}><Settings2 size={21}/></button></header>}
+ <div ref={scroll} className={onStage ? companionStyles.host : styles.scroll} inert={!!(editing||remove||zoomImage||reminder||certificate)}>{notice && !onStage && <div className={styles.notice} role="alert">{notice}</div>}
  {view==='home'&&<div className={styles.postboxEntry}><button aria-label="来信" onClick={()=>go('postbox')}><Mail size={16}/>{notifications.some(note=>!note.readAt)&&<i/>}</button></div>}
  {view==='postbox'&&<Postbox notices={notifications} readAll={()=>readLifeNotice()} open={openNotice}/>}
  {view === 'home' && <LivingDashboard data={livingPublicView(data)} now={clock} selectedDate={selectedDate} onDate={setDate} onOpen={go} onSession={openSession} onCalendar={()=>onNavigate?.('calendar')} onError={setNotice} onTaskToggle={toggleTaskWithFeedback}/>} 
@@ -296,36 +374,74 @@ export default function LivingApp({ onClose, onNavigate }: {
         }
     });
  }}/>}
- {view === 'together' && <button onClick={()=>go('journal')}>往日时光 · 陪伴档案</button>}
- {view === 'together' && !!active && data.sessions.some(item=>item.status==='ended') && <details className={styles.notice}><summary>往日时光</summary><Timeline items={data.sessions.filter(item=>item.status==='ended').slice().reverse().map(item=>({id:item.id,date:formatIsoDate(new Date(item.end || item.start)),title:item.theme,detail:<button onClick={()=>openSession(item)}>查看回顾</button>}))}/></details>}
+ {view === 'together' && !onStage && <button onClick={()=>go('journal')}>往日时光 · 陪伴档案</button>}
  {view === 'together' && (!session || session.status === 'ended' ? <><h2>留一段时间，给彼此。</h2><form className={styles.form} onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); act(() => { const role = String(f.get('characterId')); if (!role)
         throw Error('先选择一个角色'); if (isFocusRunning())
         throw Error('专注陪伴正在进行，请先结束后再开启日常陪伴'); if (loadLiving().sessions.some(s => s.status !== 'ended'))
-        throw Error('已有陪伴进行中'); const id = lifeId(), now = Date.now(), duration = Number(f.get('duration')); changeLiving(d => d.sessions.push({ id, characterId: role, theme: String(f.get('theme')), userTask: String(f.get('userTask')), roleTask: String(f.get('roleTask')), scene: String(f.get('scene')), sprite: String(f.get('sprite')), status: 'active', start: now, lastResume: now, elapsed: 0, until: duration ? now + duration * 60000 : undefined, mode: String(f.get('mode')) as LifeSession['mode'], voice: f.get('voice') === 'on', voiceEvery: Math.max(1,Math.min(20,Number(f.get('voiceEvery'))||1)), backgroundMessages: f.get('backgroundMessages') === 'on', interval: Number(f.get('interval')), sync: String(f.get('sync')) as LifeSession['sync'], messages: [], intervals: [], nextAt: now + Number(f.get('interval')) * 60000, rate: d.settings.rate, settled: false })); setSessionId(id); }); }}><label>陪伴角色<select name="characterId" defaultValue={data.settings.characterId}>{chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>主题<input name="theme" required defaultValue="共度一个平静的下午"/></label><label>我正在做<input required name="userTask" placeholder="例如：整理房间"/></label><label>角色正在做<input required name="roleTask" placeholder="例如：读书"/></label><label>场景<select name="scene" value={sceneDraft} onChange={e=>setSceneDraft(e.target.value)}>{sceneDraft&&!loadVnScenes().some(s=>s.assetId===sceneDraft)&&<option value={sceneDraft}>自定义背景</option>}<option value="">纯色场景</option>{loadVnScenes().map(s => <option key={s.id} value={s.assetId}>{s.name}</option>)}</select><button type="button" onClick={()=>pick(setSceneDraft)}>上传独立背景</button></label><label>立绘<select name="sprite" value={spriteDraft} onChange={e=>setSpriteDraft(e.target.value)}>{spriteDraft&&!loadVnSprites().some(s=>s.assetId===spriteDraft)&&<option value={spriteDraft}>自定义立绘</option>}<option value="">不显示</option>{loadVnSprites().map(s => <option key={s.id} value={s.assetId}>{s.key}</option>)}</select><button type="button" onClick={()=>pick(setSpriteDraft)}>上传独立立绘</button></label><label>模式<select name="mode"><option value="silent">静默陪伴</option><option value="interactive">定期互动</option></select></label><label>消息间隔（分钟）<input type="number" min={1} max={180} name="interval" defaultValue={data.settings.interval}/></label><label>结束时间（分钟，0为不限时）<input name="duration" type="number" min={0} max={1440} defaultValue={0}/></label><label>聊天同步<select name="sync" defaultValue={data.settings.sync}><option value="summary">摘要同步</option><option value="full">完整同步</option><option value="none">独立记录</option></select></label><label><input name="voice" type="checkbox"/>生成语音（沿用角色TTS）</label><label>每几条消息生成一次语音<input type="number" min={1} max={20} name="voiceEvery" defaultValue={data.settings.voiceEvery||1}/></label><label><input type="checkbox" name="backgroundMessages" defaultChecked={data.settings.backgroundMessages===true}/>退到后台后继续定期互动（需要保持F运行）</label><p className={styles.muted}>离开页面仍计时；应用被系统关闭时不会假定后台消息已送达。暂停不计时，结束结算不依赖AI成功。</p><button className={styles.primary}>开始共度</button></form><h3>往日时光</h3>{data.sessions.filter(s => s.status === 'ended').slice().reverse().map(s => <button className={styles.row} key={s.id} onClick={() => { setSessionId(s.id); go('history'); }}>{s.theme} · {Math.floor(s.elapsed / 60000)}分钟</button>)}</> : null)}
+        throw Error('已有陪伴进行中'); const id = lifeId(), now = Date.now(), duration = Number(f.get('duration')); changeLiving(d => d.sessions.push({ id, characterId: role, theme: String(f.get('theme')), userTask: String(f.get('userTask')), roleTask: String(f.get('roleTask')), scene: String(f.get('scene')), sprite: String(f.get('sprite')), status: 'active', start: now, lastResume: now, elapsed: 0, until: duration ? now + duration * 60000 : undefined, mode: String(f.get('mode')) as LifeSession['mode'], voice: f.get('voice') === 'on', voiceEvery: Math.max(1,Math.min(20,Number(f.get('voiceEvery'))||1)), replyImages: f.get('replyImages') === 'on', imageEvery: Math.max(1, Math.min(20, Math.floor(Number(f.get('imageEvery')) || 3))), backgroundMessages: f.get('backgroundMessages') === 'on', interval: Number(f.get('interval')), sync: String(f.get('sync')) as LifeSession['sync'], messages: [], intervals: [], nextAt: now + Number(f.get('interval')) * 60000, rate: d.settings.rate, settled: false })); setSessionId(id); }); }}><label>陪伴角色<select name="characterId" defaultValue={data.settings.characterId}>{chars.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>主题<input name="theme" required defaultValue="共度一个平静的下午"/></label><label>我正在做<input required name="userTask" placeholder="例如：整理房间"/></label><label>角色正在做<input required name="roleTask" placeholder="例如：读书"/></label><label>场景<select name="scene" value={sceneDraft} onChange={e=>setSceneDraft(e.target.value)}>{sceneDraft&&!loadVnScenes().some(s=>s.assetId===sceneDraft)&&<option value={sceneDraft}>自定义背景</option>}<option value="">纯色场景</option>{loadVnScenes().map(s => <option key={s.id} value={s.assetId}>{s.name}</option>)}</select><button type="button" onClick={()=>pick(setSceneDraft)}>上传独立背景</button></label><label>立绘<select name="sprite" value={spriteDraft} onChange={e=>setSpriteDraft(e.target.value)}>{spriteDraft&&!loadVnSprites().some(s=>s.assetId===spriteDraft)&&<option value={spriteDraft}>自定义立绘</option>}<option value="">不显示</option>{loadVnSprites().map(s => <option key={s.id} value={s.assetId}>{s.key}</option>)}</select><button type="button" onClick={()=>pick(setSpriteDraft)}>上传独立立绘</button></label><label>模式<select name="mode"><option value="silent">静默陪伴</option><option value="interactive">定期互动</option></select></label><label>消息间隔（分钟）<input type="number" min={1} max={180} name="interval" defaultValue={data.settings.interval}/></label><label>结束时间（分钟，0为不限时）<input name="duration" type="number" min={0} max={1440} defaultValue={0}/></label><label>聊天同步<select name="sync" defaultValue={data.settings.sync}><option value="summary">摘要同步</option><option value="full">完整同步</option><option value="none">独立记录</option></select></label><label><input name="voice" type="checkbox"/>开启角色语音（点击气泡后合成）</label><label>每几条角色回复显示一次语音气泡<input type="number" min={1} max={20} name="voiceEvery" defaultValue={data.settings.voiceEvery||1}/></label><label><input type="checkbox" name="replyImages"/>允许角色回复附上已有场景图</label><label>每几条角色回复可附图一次<input type="number" min={1} max={20} name="imageEvery" defaultValue={3}/></label><label><input type="checkbox" name="backgroundMessages" defaultChecked={data.settings.backgroundMessages===true}/>退到后台后继续定期互动（需要保持F运行）</label><p className={styles.muted}>离开页面仍计时；应用被系统关闭时不会假定后台消息已送达。暂停不计时，结束结算不依赖AI成功。</p><button className={styles.primary}>开始共度</button></form><h3>往日时光</h3>{data.sessions.filter(s => s.status === 'ended').slice().reverse().map(s => <button className={styles.row} key={s.id} onClick={() => { setSessionId(s.id); go('history'); }}>{s.theme} · {Math.floor(s.elapsed / 60000)}分钟</button>)}</> : null)}
  {view === 'history' && session && <TimeReceipt session={session} data={data} onAccount={()=>go('account')}/>}
- {(view === 'together' || view === 'history') && session && (session.status !== 'ended' || view === 'history') && <><div className={styles.scene}>{session.scene && <Asset id={session.scene}/>} {session.sprite && <Asset id={session.sprite} className={styles.sprite}/>}<div><strong>{session.theme}</strong><p>{chars.find(c => c.id === session.characterId)?.name} · {Math.floor(elapsedLife(session, clock) / 60000)}分钟 · 预计{Math.floor(elapsedLife(session, clock) / 60000 * session.rate)}时光币</p></div></div><div className={styles.actions}>{session.status !== 'ended' ? <><button onClick={() => act(() => { changeLiving(d => { const s = d.sessions.find(s => s.id === session.id)!; if (s.status === 'active') {
-        (s.intervals || (s.intervals = [])).push({ start: s.lastResume, end: Date.now() });
-        s.elapsed = elapsedLife(s);
-        s.pausedAt = Date.now();
-        s.status = 'paused';
-    }
-    else {
-        if (isFocusRunning())
-            throw Error('专注仍在进行，请结束后恢复日常陪伴');
-        if (s.until)
-            s.until += Math.max(0, Date.now() - (s.pausedAt || Date.now()));
-        s.lastResume = Date.now();
-        s.nextAt = s.lastResume + s.interval * 60000;
-        s.pausedAt = undefined;
-        s.status = 'active';
-    } }); })}>{session.status === 'paused' ? '继续陪伴' : '暂停'}</button><button onClick={() => setRemove(`end:${session.id}`)}>结束并结算</button><button disabled={busy || session.status === 'paused'} onClick={() => void run(() => replyLife(session.id))}>请TA说句话</button></> : <button disabled={busy} onClick={() => void run(() => summarizeLife(session.id))}>生成／重试AI回顾</button>}<button onClick={() => void run(() => syncLife(session.id))}>重试同步</button></div>{lifeIsBusy(session.id) && <button onClick={()=>cancelLifeReply(session.id)}>停止当前回应</button>}{session.error && <p className={styles.notice}>{session.error}</p>}{session.summary && <div className={styles.notice}>{session.summary}</div>}
-    {session.status === 'ended' && <button onClick={() => setMemoryText(session.summary || '')}>存入角色记忆</button>}
-    {session.status === 'ended' && memoryText !== undefined && <form className={styles.form} onSubmit={event => { event.preventDefault(); void run(async () => { await saveLivingMemory(session.id, memoryText); setMemoryText(undefined); setNotice('已保存到该角色的长期记忆'); }); }}>
-      <label>角色会在后续互动中使用这段文字<textarea required maxLength={6000} value={memoryText} onChange={event=>setMemoryText(event.target.value)}/></label>
-      <button className={styles.primary} disabled={busy}>确认保存记忆</button><button type="button" onClick={() => setMemoryText(undefined)}>取消</button>
-    </form>}{session.messages.map(m => <article key={m.id} className={styles.bubble} data-role={m.role}><small>{m.role === 'user' ? '我' : character?.name} · {new Date(m.at).toLocaleTimeString()}</small><p>{m.text}</p>{m.image && <button onClick={() => setZoomImage(m.image)}><Asset id={m.image}/></button>}{m.audio && <Audio id={m.audio}/>} {m.image && <button onClick={() => act(() => { addLifeItem({ kind: 'gift', title: session.theme, note: m.text, cover: m.image, date: formatIsoDate(new Date(m.at)), status: 'open', owner: m.role === 'user' ? 'user' : 'character', points: 0 }); setToast('已收入珍藏'); })}>放入礼物馆</button>}<button aria-pressed={m.favorite} onClick={() => act(() => { changeLiving(d => { const message = d.sessions.find(s => s.id === session.id)!.messages.find(x => x.id === m.id)!; message.favorite = !message.favorite; }); })}>{m.favorite ? '已收藏' : '收藏'}</button></article>)}{session.status !== 'ended' && <form className={styles.form} onSubmit={e => { e.preventDefault(); if (!draft.trim())
-        return; act(() => { changeLiving(d => d.sessions.find(s => s.id === session.id)!.messages.push({ id: lifeId(), role: 'user', text: draft, at: new Date().toISOString() })); setDraft(''); }); void run(() => replyLife(session.id)); }}><textarea aria-label="陪伴消息" value={draft} onChange={e => setDraft(e.target.value)} placeholder="和TA说句话…"/><div className={styles.actions}><button className={styles.primary} disabled={busy || session.status === 'paused'}>发送</button><button type="button" onClick={() => pick(id => { act(() => { changeLiving(d => d.sessions.find(s => s.id === session.id)!.messages.push({ id: lifeId(), role: 'user', text: '分享一张图片', image: id, at: new Date().toISOString() })); }); void run(() => replyLife(session.id)); })}><ImagePlus size={16}/>发送图片</button></div><LivingRecorder onSave={ref => act(() => { changeLiving(d => d.sessions.find(s => s.id === session.id)!.messages.push({ id: lifeId(), role: 'user', text: '语音消息（原音留档，未自动转写）', audio: ref, at: new Date().toISOString() })); void syncLife(session.id).catch(e => setNotice(e.message)); })} onError={setNotice}/><button type="button" disabled={busy} onClick={() => void run(async () => { const prompt = await lifeAI(session.characterId, `为主题“${session.theme}”写一段适合送给用户的纪念图片提示词，只输出画面描述。`, session); const result = await generateImageFromConfiguredApi({ description: prompt, characterId: session.characterId, appId: 'custom_app:float.living', persistResult: false }); if (!result)
-        throw Error('请先在系统设置启用生图方案'); const image = await saveThemeAssetFromBlob(result.blob, 'bg'); changeLiving(d => d.sessions.find(s => s.id === session.id)!.messages.push({ id: lifeId(), role: 'assistant', text: '把这一刻送给你。', image, at: new Date().toISOString() })); await syncLife(session.id); })}>制作纪念图片</button><p className={styles.muted}>图片理解取决于模型能力；原图、原音保留。录音暂不自动转写。</p></form>}</>}
+ {onStage && session && <LivingCompanionStage key={session.id} session={session} now={clock} messages={showMessages(session, true)}
+    onBack={() => go('home')} onPause={pauseTogether} onEnd={() => setRemove(`end:${session.id}`)} notice={notice}
+    composer={<form className={companionStyles.send} onSubmit={event => {
+        event.preventDefault();
+        if (busy || !draft.trim() || !appendTogetherMessage({ text: draft.trim() })) return;
+        setDraft('');
+    }}>
+        <input aria-label="陪伴消息" value={draft} onChange={event => setDraft(event.target.value)} placeholder="想和 TA 说些什么…" disabled={session.status === 'paused'}/>
+        <button type="submit" aria-label="发送" title="发送" disabled={busy || session.status === 'paused' || !draft.trim()}><Send size={18}/></button>
+        <button type="button" className={companionStyles.generate} aria-label="生成角色回复" title="生成角色回复" aria-busy={lifeIsBusy(session.id)}
+            disabled={busy || lifeIsBusy(session.id) || session.status !== 'active'} onClick={replyTogether}>
+            {lifeIsBusy(session.id) ? <Loader2 size={18} className={companionStyles.voiceLoading}/> : <Sparkles size={18}/>}
+        </button>
+    </form>}
+    tools={<>
+        <div className={styles.actions}>
+            <button type="button" onClick={pauseTogether}>{session.status === 'paused' ? '继续陪伴' : '暂停'}</button>
+            <button type="button" onClick={() => setRemove(`end:${session.id}`)}>结束并结算</button>
+            {lifeIsBusy(session.id) && <button type="button" onClick={() => cancelLifeReply(session.id)}>停止当前回应</button>}
+        </div>
+        <div className={styles.actions} inert={session.status !== 'active'}>
+            <button type="button" disabled={busy} onClick={() => pick(id => {
+                appendTogetherMessage({ text: '分享一张图片', image: id });
+            })}><ImagePlus size={16}/>发送图片</button>
+            <LivingRecorder onSave={ref => {
+                appendTogetherMessage({ text: '语音消息（原音留档，未自动转写）', audio: ref });
+            }} onError={setNotice}/>
+            <button type="button" disabled={busy || session.status !== 'active'} onClick={makeKeepsake}>制作纪念图片</button>
+        </div>
+        <label><input type="checkbox" checked={session.replyImages === true} onChange={event => updateReplyImages({ replyImages: event.target.checked })}/>允许角色回复附图</label>
+        {session.replyImages && <label>每几条角色回复可附图一次
+            <select value={session.imageEvery || 3} onChange={event => updateReplyImages({ imageEvery: Number(event.target.value) })}>
+                {Array.from({ length: 20 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} 条</option>)}
+            </select>
+        </label>}
+        <button type="button" onClick={() => void run(() => syncLife(session.id))}>重试同步</button>
+        <button type="button" onClick={() => go('journal')}>往日时光 · 陪伴档案</button>
+    </>}/>}
+ {view === 'history' && session && <>
+    {(session.scene || session.sprite) && <div className={styles.scene}>
+        {session.scene && <Asset id={session.scene}/>}
+        {session.sprite && <Asset id={session.sprite} className={styles.sprite}/>}
+        <div><strong>{session.theme}</strong><p>{character?.name} · {Math.floor(elapsedLife(session, clock) / 60000)}分钟</p></div>
+    </div>}
+    <div className={styles.actions}>
+        <button disabled={busy} onClick={() => void run(() => summarizeLife(session.id))}>生成／重试AI回顾</button>
+        <button onClick={() => void run(() => syncLife(session.id))}>重试同步</button>
+        <button onClick={() => setMemoryText(session.summary || '')}>存入角色记忆</button>
+    </div>
+    {session.error && <p className={styles.notice}>{session.error}</p>}
+    {session.summary && <div className={styles.notice}>{session.summary}</div>}
+    {memoryText !== undefined && <form className={styles.form} onSubmit={event => { event.preventDefault(); void run(async () => {
+        await saveLivingMemory(session.id, memoryText);
+        setMemoryText(undefined);
+        setNotice('已保存到该角色的长期记忆');
+    }); }}>
+        <label>角色会在后续互动中使用这段文字<textarea required maxLength={6000} value={memoryText} onChange={event => setMemoryText(event.target.value)}/></label>
+        <button className={styles.primary} type="submit">确认保存记忆</button>
+        <button type="button" onClick={() => setMemoryText(undefined)}>取消</button>
+    </form>}
+    {showMessages(session, false)}
+ </>}
  {view==='settings'&&!settingsSection&&<LivingSettingsIndex theme={data.settings.theme} open={section=>{setSettingsSection(section);scroll.current?.scrollTo({top:0});}}/>}
  {view==='settings'&&settingsSection&&<div className={styles.form}>
     <button onClick={()=>{setSettingsSection(undefined);setPin('');setPrivacyChange(undefined);scroll.current?.scrollTo({top:0});}}>返回设置</button>

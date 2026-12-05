@@ -2381,6 +2381,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
     const [synthesizing, setSynthesizing] = useState(false);
     const [synthFailed, setSynthFailed] = useState(false);
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const cleanupRef = useRef<(() => void) | null>(null);
     const mountedRef = useRef(true);
     useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
     const text = msg.mediaData?.label || "语音消息";
@@ -2390,7 +2391,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
     const needsResynthesis = msg.role !== "user" && synthesizedFromText !== speechText;
     const duration = msg.mediaData?.voiceDuration || Math.max(2, Math.ceil(speechText.length / 4));
 
-    const playSrc = (src: string) => {
+    const playSrc = (src: string, release?: () => void) => {
         // 必须用 <audio> 元素:iOS 静音拨键会掐掉 Web Audio 的输出(表现为全线
         // 无声),媒体元素不受影响。元素属于宿主页面,锁屏媒体卡片指向站点本身,
         // 点了只会回到 App;播完清 src 让卡片立即撤下。
@@ -2398,10 +2399,16 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
         audioRef.current = audio;
         setPlaying(true);
         const finalize = () => {
-            if (audioRef.current === audio) audioRef.current = null;
+            if (audioRef.current !== audio) return;
+            audioRef.current = null;
+            cleanupRef.current = null;
+            audio.onended = null;
+            audio.onerror = null;
             try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch { /* ignore */ }
-            setPlaying(false);
+            release?.();
+            if (mountedRef.current) setPlaying(false);
         };
+        cleanupRef.current = finalize;
         audio.onended = finalize;
         audio.onerror = finalize;
         audio.play().catch(finalize);
@@ -2412,10 +2419,19 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
     const handlePlay = () => {
         if (synthesizing) return;
         if (playing && audioRef.current) {
-            const active = audioRef.current;
-            audioRef.current = null;
-            try { active.pause(); active.removeAttribute("src"); active.load(); } catch { /* ignore */ }
-            setPlaying(false);
+            cleanupRef.current?.();
+            return;
+        }
+        if (msg.mediaUrl && isMediaStoreRef(msg.mediaUrl)) {
+            const ref = msg.mediaUrl;
+            setSynthesizing(true);
+            setSynthFailed(false);
+            void loadMediaObjectUrl(ref).then((url) => {
+                if (!url) throw new Error("语音文件暂不可用");
+                if (!mountedRef.current) { URL.revokeObjectURL(url); return; }
+                playSrc(url, () => URL.revokeObjectURL(url));
+            }).catch(() => { if (mountedRef.current) setSynthFailed(true); })
+              .finally(() => { if (mountedRef.current) setSynthesizing(false); });
             return;
         }
         if (msg.mediaUrl && !needsResynthesis) {
@@ -2442,7 +2458,7 @@ function VoiceMessageBubble({ msg, characterId, onUpdate, defaultTranslationExpa
             });
     };
 
-    useEffect(() => () => { audioRef.current?.pause(); }, []);
+    useEffect(() => () => { cleanupRef.current?.(); }, []);
 
     // Wave bars — slightly irregular heights so the idle state already looks intentional.
     const barCount = Math.min(Math.max(4, Math.round(duration / 2)), 9);

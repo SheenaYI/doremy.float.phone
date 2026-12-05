@@ -40,9 +40,11 @@ export type LifeMessage = {
     text: string;
     image?: string;
     audio?: string;
+    voiceOnPlay?: boolean;
     at: string;
     syncId?: string;
     favorite?: boolean;
+    kind?: 'keepsake';
 };
 export type LifeSession = {
     id: string;
@@ -63,6 +65,8 @@ export type LifeSession = {
     mode: 'silent' | 'interactive';
     voice: boolean;
     voiceEvery?: number;
+    replyImages?: boolean;
+    imageEvery?: number;
     backgroundMessages?: boolean;
     sync: 'full' | 'summary' | 'none';
     messages: LifeMessage[];

@@ -21,8 +21,8 @@ export function LivingDisplaySettings({ data, patch, pick, onNotice, section }: 
     </>}{(!section||section==='appearance')&&<label>共度首页样式<select value={display.companionStyle} onChange={e => update({ companionStyle: e.target.value as LivingDisplay['companionStyle'] })}><option value="data">数据卡片 · 本周时长与近七天</option><option value="cover">沉浸封面 · 场景与时长</option></select></label>}
     {(!section||section==='notices')&&<><h3>陪伴默认频率</h3>
     <label>默认消息间隔（分钟）<input type="number" min={1} max={180} value={data.settings.interval} onChange={e => patch({ interval: Math.max(1, Math.min(180, Number(e.target.value) || 10)) })}/></label>
-    <label>每几条角色消息生成一次语音<input type="number" min={1} max={20} value={data.settings.voiceEvery || 1} onChange={e => patch({ voiceEvery: Math.max(1, Math.min(20, Math.floor(Number(e.target.value) || 1))) })}/></label>
-    <p>1 为每条都发；仅在本次陪伴开启语音后生效，沿用角色 TTS 配置。</p>
+    <label>每几条角色回复显示一次语音气泡<input type="number" min={1} max={20} value={data.settings.voiceEvery || 1} onChange={e => patch({ voiceEvery: Math.max(1, Math.min(20, Math.floor(Number(e.target.value) || 1))) })}/></label>
+    <p>1 为每条都显示。开启本次语音后，首次点击气泡才会调用角色 TTS。</p>
     <label><input type="checkbox" checked={data.settings.backgroundMessages === true} onChange={e => patch({ backgroundMessages: e.target.checked })}/>默认允许退到后台后定期互动</label>
     <p>沿用 F 后台计时与通知通道；进程被关闭后不保证自动生成，重新打开只恢复计时，不补发积压消息。</p>
     </>}{(!section||section==='widgets')&&<><h3>生活桌面组件</h3>
