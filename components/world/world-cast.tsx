@@ -5,6 +5,7 @@ import { loadVnSprites, findSpriteAsset, VN_ASSETS_UPDATED_EVENT } from '@/lib/v
 import { getWorldLook, WORLD_EVENT } from '@/lib/world-storage';
 import type { VnFrame } from '@/lib/vn-types';
 import { WorldAsset } from './world-ui';
+import styles from './world.module.css';
 export const WorldCast = memo(function WorldCast({ ids, frames, index }: {
     ids: string[];
     frames: VnFrame[];
@@ -26,6 +27,27 @@ export const WorldCast = memo(function WorldCast({ ids, frames, index }: {
         if (Object.keys(result).length === ids.length)
             break;
     } return result; }, [ids, looks, frames, index]);
-    return <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} aria-hidden="true">{looks.map(({ id, look, sprites }, i) => { const sprite = findSpriteAsset(sprites, latest[id] || '', id) || sprites.find(s => s.id === look.spriteId) || sprites[0]; if (!sprite)
-        return null; const n = ids.length, x = sprite.layout?.x ?? look.x, y = sprite.layout?.y ?? look.y, scale = sprite.layout?.scale ?? look.scale; return <div key={id} style={{ position: 'absolute', height: '100%', width: n === 1 ? '100%' : `${Math.max(34, 90 / Math.min(4, n))}%`, left: n === 1 ? '0%' : `${(i + 1) / (n + 1) * 100}%`, bottom: 0, transform: n === 1 ? `translate(${x - 50}%,${y - 100}%) scale(${scale / 100})` : `translate(${x - 100}%,${y - 100}%) scale(${scale / 100})`, transformOrigin: '50% 100%' }}><WorldAsset id={sprite.assetId} contain priority/></div>; })}</div>;
+    return <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }} aria-hidden="true">
+        {looks.map(({ id, look, sprites }, i) => {
+            const defaultSprite = sprites.find(sprite => sprite.id === look.spriteId) || sprites[0];
+            const sprite = findSpriteAsset(sprites, latest[id] || '', id) || defaultSprite;
+            if (!sprite) return null;
+
+            // Expressions can override the default portrait's placement one axis at a time.
+            const x = sprite.layout?.x ?? defaultSprite?.layout?.x ?? look.x;
+            const y = sprite.layout?.y ?? defaultSprite?.layout?.y ?? look.y;
+            const scale = sprite.layout?.scale ?? defaultSprite?.layout?.scale ?? look.scale;
+            const count = ids.length;
+            const solo = count === 1;
+            return <div key={id} style={{
+                position: 'absolute', height: '100%', bottom: 0,
+                width: solo ? '100%' : `${Math.max(34, 90 / Math.min(4, count))}%`,
+                left: solo ? '0%' : `${(i + 1) / (count + 1) * 100}%`,
+                transform: `translate(${x - (solo ? 50 : 100)}%, ${y - 100}%) scale(${scale / 100})`,
+                transformOrigin: 'center bottom',
+            }}>
+                <WorldAsset id={sprite.assetId} className={styles.meetingSprite} contain priority/>
+            </div>;
+        })}
+    </div>;
 });

@@ -897,7 +897,7 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
                   </div>
                   <div className="ui-slider-row">
                     <span className="ui-slider-label">垂直</span>
-                    <input type="range" className="ui-slider" min={isSprite ? 50 : 0} max={100} step="any" value={y}
+                    <input type="range" className="ui-slider" min={isSprite ? 50 : 0} max={isSprite ? 150 : 100} step="any" value={y}
                       onChange={(e) => updateLayout({ y: Number(e.target.value) })} />
                     <span className="ui-slider-value">{Math.round(y)}%</span>
                   </div>

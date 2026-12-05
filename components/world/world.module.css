@@ -330,6 +330,9 @@
 .asset[data-contain] img {
   object-fit: contain
 }
+.meetingSprite img {
+  object-position: center bottom
+}
 .assetFallback {
   display: grid;
   width: 100%;
