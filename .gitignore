@@ -6,8 +6,9 @@ node_modules/
 out
 out/
 *.log
-.env.local
 .env
+.env.*
+!.env.example
 data/activation-codes.json
 SillyTavern/
 .codex
