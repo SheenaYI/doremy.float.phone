@@ -30,7 +30,7 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { REVERSE_PHONE_CAPABILITY_ID, CHARACTER_ECONOMY_CAPABILITY_ID, AGENT_COMPUTER_CAPABILITY_ID, CHECK_IN_REQUEST_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, DEVICE_ACTION_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MEMO_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, PERCEPTION_READ_CAPABILITY_ID, PHONE_WIDGET_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, SYSTEM_CALENDAR_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { HEALTH_ACTIVITY_CAPABILITY_ID, REVERSE_PHONE_CAPABILITY_ID, CHARACTER_ECONOMY_CAPABILITY_ID, AGENT_COMPUTER_CAPABILITY_ID, CHECK_IN_REQUEST_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, DEVICE_ACTION_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MEMO_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, PERCEPTION_READ_CAPABILITY_ID, PHONE_WIDGET_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, SYSTEM_CALENDAR_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
 import {
     checkQueryCooldown,
     describeStatusByFocus,
@@ -929,6 +929,20 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
     // 用户完全可能把快捷动作也命名成「查看手机状态」，若让现实桥先匹配，
     // 内置工具就永远调不到（被同名的用户动作影子覆盖），而且表现是
     // 「调了但行为不对」——极难排查。宁可让用户起名时就被拦住（见现实桥的保留名校验）。
+    if (call.name === "查看运动") {
+        if (!isSupportedChatToolContext(context) || context.appId !== "chat") {
+            return { name: call.name, success: false, error: "查看运动仅支持角色私聊" };
+        }
+        const capability = getInternalCapability(HEALTH_ACTIVITY_CAPABILITY_ID);
+        if (!capability?.enabled || capability.mode === "off") {
+            return { name: call.name, success: false, error: "查看运动工具未启用" };
+        }
+        const { readChatActivity } = await import("./health-store");
+        const result = readChatActivity(context.characterId);
+        return result === null
+            ? { name: call.name, success: false, error: "当前角色没有普通聊天中的运动或训练读取权限" }
+            : { name: call.name, success: true, data: result || "今天暂无已授权的运动或训练记录", userNotice: "查看了今日运动" };
+    }
     if (call.name === "查看手机状态") return executePerceptionReadTool(call, context);
     if (call.name === "操作手机设备") return executeDeviceActionTool(call, context);
     if (call.name === "查看系统日程") return executeSystemCalendarReadTool(call);

@@ -19,6 +19,7 @@ export const LOCAL_DATA_LIBRARY_CAPABILITY_ID = "local_data_library";
 export const TOOLBOX_MANAGEMENT_CAPABILITY_ID = "toolbox_management";
 export const TIMED_WAKE_CAPABILITY_ID = "timed_wake";
 export const REALITY_BRIDGE_CAPABILITY_ID = "reality_bridge_send";
+export const HEALTH_ACTIVITY_CAPABILITY_ID = "health_activity";
 export const PERCEPTION_READ_CAPABILITY_ID = "perception_read";
 export const DEVICE_ACTION_CAPABILITY_ID = "device_action";
 export const SYSTEM_CALENDAR_CAPABILITY_ID = "system_calendar";
@@ -39,6 +40,7 @@ export const RESERVED_INTERNAL_TOOL_NAMES: string[] = [
     "在桌面留句话",
     "请求看屏幕",
     "查看手机状态",
+    "查看运动",
     "操作手机设备",
     "查看系统日程",
     "写入系统日历",
@@ -1453,6 +1455,15 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         updatedAt: 0,
     },
     {
+        id: HEALTH_ACTIVITY_CAPABILITY_ID,
+        name: "查看运动",
+        description: "读取用户授权给当前角色的今日活动和训练摘要。仅在用户询问运动、步数或训练时调用。",
+        enabled: false,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
+    {
         id: PERCEPTION_READ_CAPABILITY_ID,
         name: "查看手机状态",
         description: "看一眼{{user}}此刻真实手机的状态（电量、网络、正在用的应用、步数、今天各应用用了多久、大致位置、最近一觉）。只读，不会改变任何东西。位置与睡眠需要 TA 单独开启。",
@@ -1632,7 +1643,7 @@ export function getEnabledInternalCapabilities(appId?: string): InternalCapabili
     return loadInternalCapabilities().filter(item => {
         if (!item.enabled || item.mode === "off") return false;
         if (item.id === REVERSE_PHONE_CAPABILITY_ID && appId === "group_chat") return false;
-        if (item.id === MEMO_CAPABILITY_ID && appId === "group_chat") return false;
+        if ((item.id === MEMO_CAPABILITY_ID || item.id === HEALTH_ACTIVITY_CAPABILITY_ID) && appId === "group_chat") return false;
         // 角色电脑是可插拔模块：没连接就不注入，模型完全看不见
         if (item.id === AGENT_COMPUTER_CAPABILITY_ID && !isAgentComputerConfigured()) return false;
         return true;
@@ -1777,6 +1788,9 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             parameterSchema: "{}",
             usageGuide: buildRealityBridgeUsageGuide(),
         };
+    }
+    if (capability.id === HEALTH_ACTIVITY_CAPABILITY_ID) {
+        return { name: capability.name, description: capability.description, parameterSchema: '{"type":"object","properties":{}}' };
     }
     if (capability.id === PERCEPTION_READ_CAPABILITY_ID) {
         return {

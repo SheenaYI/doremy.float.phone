@@ -209,3 +209,13 @@ export function regularChatHealthContext(characterId: string) {
     return healthSnapshot(data, characterId).map(row => `${healthLabels[row.kind]}：${row.value}`).join('；');
   } catch { return ''; }
 }
+
+/** Explicit tool calls use the same per-character sharing controls as ordinary chat. */
+export function readChatActivity(characterId: string) {
+  const data = healthData();
+  const grants = data.settings.grants[characterId] ?? [];
+  if (!data.settings.regularChat[characterId] || !grants.some(kind => kind === 'activity' || kind === 'training')) return null;
+  return healthSnapshot(data, characterId)
+    .filter(row => row.kind === 'activity' || row.kind === 'training')
+    .map(row => `${healthLabels[row.kind]}：${row.value}`).join('；');
+}

@@ -135,6 +135,15 @@ async function main() {
   });
   assert.equal(await coach.coachCheckIn(living.loadLiving(), date, '19:00', now + 2000), true);
   assert.equal(await coach.coachCheckIn(living.loadLiving(), date, '19:00', now + 3 * 3600000), false);
+  health.changeHealth(data => {
+    data.settings.grants.role = ['activity', 'sleep'];
+    data.settings.regularChat.role = true;
+  });
+  assert.notEqual(health.readChatActivity('role'), null);
+  assert.doesNotMatch(health.readChatActivity('role'), /睡眠/);
+  assert.equal(health.readChatActivity('other'), null);
+  health.changeHealth(data => { data.settings.regularChat.role = false; });
+  assert.equal(health.readChatActivity('role'), null);
   console.log('PASS nutrition partial totals in authorized briefs, revocation, provider failure and proactive deduplication');
 }
 
