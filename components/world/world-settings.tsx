@@ -11,7 +11,7 @@ import { loadVnMaps } from '@/lib/vn-map-storage';
 import { getVnSessionById, loadWorldVnSessions, loadVnMessagesForChapter, updateChapterBeats, setActiveBeatIndex, archiveChapter, updateChapterSummary, updateChapterSummaryFlags } from '@/lib/vn-storage';
 import { loadVnGenerationPreferences, saveVnGenerationPreferences, type VnGenerationPreferences } from '@/lib/vn-generation-preferences';
 import { saveThemeAssetFromBlob } from '@/lib/theme-storage';
-import { createWorld, updateWorld, patchWorldPreferences, getWorldLook, saveWorldLook, getWorldRole, setWorldRole, worldMaps, worldId } from '@/lib/world-storage';
+import { createWorld, getWorldDialogueAppearance, updateWorld, patchWorldPreferences, getWorldLook, saveWorldLook, getWorldRole, setWorldRole, worldMaps, worldId } from '@/lib/world-storage';
 import type { WorldGalleryImage } from '@/lib/world-types';
 import { WorldAsset, WorldHeader, WorldNotice, useWorldData, WorldBusy } from './world-ui';
 import { WorldMapEditor } from './world-map-editor';
@@ -62,6 +62,7 @@ export function WorldSettings({ initialTab = 'home', worldId: initialWorldId, ch
     onUseImage?: (image: WorldGalleryImage) => void;
 }) {
     const data = useWorldData();
+    const appearance = getWorldDialogueAppearance(data.prefs);
     const [newMood, setNewMood] = useState('');
     const [tab, setTab] = useState(initialTab);
     const [detail, setDetail] = useState<SettingDetail>();
@@ -210,14 +211,14 @@ export function WorldSettings({ initialTab = 'home', worldId: initialWorldId, ch
     {tab === 'story' && !detail && <>
       <section className={`${styles.section} ${styles.form}`}>
         <h2>对白与状态栏外观</h2>
-        <label>明暗样式<select value={data.prefs.dialogueTheme || 'light'} onChange={e => patchWorldPreferences({ dialogueTheme: e.target.value as 'light' | 'dark' })}><option value="light">明色</option><option value="dark">暗色</option></select></label>
+        <label>明暗样式<select value={appearance.theme} onChange={e => patchWorldPreferences({ dialogueTheme: e.target.value as 'light' | 'dark' })}><option value="light">明色</option><option value="dark">暗色</option></select></label>
         {([{ key: 'dialogueStyle', label: '对话框样式' }, { key: 'statusStyle', label: '状态栏样式' }] as const).map(({ key, label }) => <div className={styles.appearanceRow} key={key}>
           <span>{label}</span>
           <div className={styles.segmented} role="group" aria-label={label}>
-            {(['plain', 'glass'] as const).map(style => <button key={style} aria-pressed={(data.prefs[key] || 'plain') === style} onClick={() => patchWorldPreferences({ [key]: style })}>{style === 'plain' ? '普通' : '玻璃'}</button>)}
+            {(['plain', 'glass'] as const).map(style => <button key={style} aria-pressed={appearance[key] === style} onClick={() => patchWorldPreferences({ [key]: style })}>{style === 'plain' ? '普通' : '玻璃'}</button>)}
           </div>
         </div>)}
-        <p className={styles.hint}>样式会应用到见面和漫卷剧情，切换后保留当前进度。</p>
+        <p className={styles.hint}>样式应用于漫卷播放器，切换时会保留当前剧情进度。</p>
       </section>
       {!world && <p className={styles.hint}>先建立世界，再开始见面；原漫卷章节仍可从角色页的书本入口查看。</p>}
       {world && <section className={styles.section}><h2>参与角色</h2>{world.characterIds.map(id => <label key={id} className={styles.checkRow}><input type="checkbox" checked={participants.includes(id)} onChange={e => setParticipants(ids => e.target.checked ? [...ids, id] : ids.filter(v => v !== id))}/><span>{characters.find(c => c.id === id)?.name || '角色'}</span></label>)}{onMeet && <div className={styles.actions}><button className={styles.primary} disabled={!participants.length || participants.length > 8} onClick={() => onMeet(participants, world.id)}>{participants.length > 1 ? '进入多人见面' : '进入单人见面'}</button></div>}<p className={styles.hint}>不同参与者组合分别保存章节，最多同时出场8位角色。</p></section>}
@@ -227,7 +228,7 @@ export function WorldSettings({ initialTab = 'home', worldId: initialWorldId, ch
         {chapter && detailLink('chapters', chapter.title)}
         {detailLink('gallery')}
       </section>
-      {onStatus && <section className={styles.section}><button className={styles.listRow} onClick={onStatus}><span><strong>见面状态抽屉设置</strong><small>保留原来的状态字段与自定义展示；角色页使用独立状态卡</small></span><Settings2 size={18}/></button></section>}
+      {onStatus && <section className={styles.section}><button className={styles.listRow} onClick={onStatus}><span><strong>漫卷状态栏设置</strong><small>编辑章节状态字段和自定义显示</small></span><Settings2 size={18}/></button></section>}
     </>}
     {detail === 'generation' && <section className={`${styles.section} ${styles.form}`}><h2>生成偏好</h2><label>文风<input value={prefs.style} placeholder="例如：克制细腻，少用比喻" onChange={e => setPrefs(p => ({ ...p, style: e.target.value }))}/></label><div className={styles.row}><label>最少字数<input type="number" min={0} max={20000} value={prefs.minWords} onChange={e => setPrefs(p => ({ ...p, minWords: Math.max(0, Math.min(20000, Number(e.target.value))) }))}/></label><label>最多字数<input type="number" min={0} max={20000} value={prefs.maxWords} onChange={e => setPrefs(p => ({ ...p, maxWords: Math.max(0, Math.min(20000, Number(e.target.value))) }))}/></label></div><label>用户人称<select value={prefs.perspective || 'second'} onChange={e => setPrefs(p => ({ ...p, perspective: e.target.value as 'second' | 'third' | 'name' }))}><option value="second">第二人称“你”</option><option value="third">第三人称</option><option value="name">使用用户名</option></select></label><label>额外生成要求<textarea rows={4} value={prefs.customPrompt} onChange={e => setPrefs(p => ({ ...p, customPrompt: e.target.value }))}/></label>
       <div className={styles.sectionHead}><h2>专属预设条目</h2><button onClick={() => setPrefs(p => ({ ...p, entries: [...(p.entries || []), { id: worldId(), name: '新条目', content: '', enabled: true }] }))}><Plus size={16}/></button></div>{prefs.entries?.map(entry => <div key={entry.id} className={styles.form}><div className={styles.row}><input type="checkbox" aria-label={`启用${entry.name}`} checked={entry.enabled} onChange={e => setPrefs(p => ({ ...p, entries: p.entries?.map(v => v.id === entry.id ? { ...v, enabled: e.target.checked } : v) }))}/><input aria-label="条目名称" value={entry.name} onChange={e => setPrefs(p => ({ ...p, entries: p.entries?.map(v => v.id === entry.id ? { ...v, name: e.target.value } : v) }))}/><button aria-label="删除条目" onClick={() => setPrefs(p => ({ ...p, entries: p.entries?.filter(v => v.id !== entry.id) }))}><Trash2 size={16}/></button></div><textarea aria-label={`${entry.name}内容`} rows={3} value={entry.content} onChange={e => setPrefs(p => ({ ...p, entries: p.entries?.map(v => v.id === entry.id ? { ...v, content: e.target.value } : v) }))}/></div>)}

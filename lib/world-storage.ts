@@ -1,6 +1,6 @@
 import { kvGet, kvSet, isKvHydrated, registerKvMigration } from './kv-db';
 import { loadVnMaps } from './vn-map-storage';
-import type { WorldActivity, WorldData, WorldDefinition, WorldGalleryImage, WorldMeetingContext, WorldPortraitLayout, WorldReport, WorldRoleLook, WorldRoleState } from './world-types';
+import type { WorldActivity, WorldData, WorldDefinition, WorldGalleryImage, WorldMeetingContext, WorldPortraitLayout, WorldPreferences, WorldReport, WorldRoleLook, WorldRoleState } from './world-types';
 export const WORLD_EVENT = 'float-world-updated';
 const KEY = 'ai_phone_world_v1', GALLERY = 'ai_phone_world_gallery_v1', ACTIVITY = 'ai_phone_world_activity_v1', REPORTS = 'ai_phone_world_reports_v1';
 [KEY, GALLERY, ACTIVITY, REPORTS].forEach(registerKvMigration);
@@ -31,6 +31,15 @@ function emit(detail: {
 } = {}) { if (typeof window !== 'undefined')
     window.dispatchEvent(new CustomEvent(WORLD_EVENT, { detail })); }
 export function saveWorldData(data: WorldData, detail: Parameters<typeof emit>[0] = {}) { ready(); const raw = JSON.stringify(data); rawCache = raw; dataCache = data; kvSet(KEY, raw); emit(detail); }
+export function getWorldDialogueAppearance(prefs: WorldPreferences) {
+    const theme = prefs.dialogueTheme || 'light';
+    const defaultStyle = theme === 'dark' ? 'glass' : 'plain';
+    return {
+        theme,
+        dialogueStyle: prefs.dialogueStyle || defaultStyle,
+        statusStyle: prefs.statusStyle || defaultStyle,
+    };
+}
 export function patchWorldPreferences(patch: Partial<WorldData['prefs']>) { const d = loadWorldData(); saveWorldData({ ...d, prefs: { ...d.prefs, ...patch } }, { kind: 'preferences' }); }
 export function createWorld(name: string, rootMapId?: string, characterIds: string[] = []): WorldDefinition {
     if (!name.trim())

@@ -9,6 +9,19 @@ const deleted=[],refs=load('lib/vn-asset-references.ts',{'./kv-db':db});const ma
 const world=load('lib/world-storage.ts',{'./kv-db':db,'./vn-map-storage':maps,'./vn-asset-references':refs,'./theme-storage':{deleteThemeAsset:async id=>deleted.push(id)}});
 await check('hydration guard blocks writes without replacing data',()=>{hydrated=false;assert.throws(()=>world.createWorld('blocked'));assert.equal(kv.size,0);hydrated=true;});
 await check('global World theme preserves legacy defaults, persists and retains independent dialogue preference',()=>{assert.equal(world.loadWorldData().prefs.theme,undefined);world.patchWorldPreferences({theme:'dark',dialogueTheme:'light'});assert.equal(world.loadWorldData().prefs.theme,'dark');assert.equal(world.loadWorldData().prefs.dialogueTheme,'light');world.patchWorldPreferences({theme:'light'});assert.equal(world.loadWorldData().prefs.theme,'light');assert.equal(world.loadWorldData().prefs.dialogueTheme,'light');assert.ok([...kv.values()].some(value=>typeof value==='string'&&value.includes('"theme":"light"')));});
+await check('dark dialogue defaults to glass while explicit surface choices are preserved',()=>{
+  const prefs=world.loadWorldData().prefs;
+  const light=world.getWorldDialogueAppearance(prefs);
+  assert.equal(light.theme,'light');
+  assert.equal(light.dialogueStyle,'plain');
+  assert.equal(light.statusStyle,'plain');
+  const dark=world.getWorldDialogueAppearance({...prefs,dialogueTheme:'dark'});
+  assert.equal(dark.dialogueStyle,'glass');
+  assert.equal(dark.statusStyle,'glass');
+  const customized=world.getWorldDialogueAppearance({...prefs,dialogueTheme:'dark',dialogueStyle:'plain'});
+  assert.equal(customized.dialogueStyle,'plain');
+  assert.equal(customized.statusStyle,'glass');
+});
 const root=maps.addVnMapReference('City','root-asset'),child=maps.addVnMapReference('House','child-asset',root.id);maps.saveVnMap({...root,pins:[{id:'door',name:'House',x:0,y:0,childMapId:child.id}]});
 const w=world.createWorld('W',root.id,['a','b']),other=world.createWorld('Other',undefined,['a']);
 await check('world descendants include nested maps and reject parenting cycles',()=>{assert.equal(world.worldMaps(w).length,2);assert.throws(()=>maps.saveVnMap({...root,parentId:child.id}));});

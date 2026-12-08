@@ -51,7 +51,7 @@ import { loadVnMaps } from "@/lib/vn-map-storage";
 import { WorldAsset, useWorldData } from "../world/world-ui";
 import { WorldSettings } from "../world/world-settings";
 import { getThemeAssetMap } from "@/lib/theme-storage";
-import { getWorldLook, getWorldScenePortraitLayout, loadWorldData, loadWorldGallery, WORLD_EVENT } from "@/lib/world-storage";
+import { getWorldDialogueAppearance, getWorldLook, getWorldScenePortraitLayout, loadWorldData, loadWorldGallery, WORLD_EVENT } from "@/lib/world-storage";
 import { WORLD_CG_EVENT } from "@/lib/world-image";
 import type { WorldImageRequest } from "../world/world-image-composer";
 import type { WorldGalleryImage } from "@/lib/world-types";
@@ -119,7 +119,8 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
 }
 
 export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSurface="meeting", inactive=false, onOpenChapters, onImage, onWorldMeet, onWorldChapter, characterId, chapterIndex, onClose, onChapterEnd, vnTheme }: VnPlayerProps) {
-  const { prefs: worldAppearance } = useWorldData();
+  const { prefs: worldPreferences } = useWorldData();
+  const worldAppearance = getWorldDialogueAppearance(worldPreferences);
   const [allFrames, setAllFrames] = useState<VnFrame[]>([]);
   const [frameIdx, setFrameIdx] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
@@ -1144,10 +1145,10 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSur
   };
 
   return (
-    <div className="vn-shell" inert={inactive||undefined} ref={vnShellRef} data-vn-theme={vnTheme || "default"} data-world-dialogue={worldMode ? worldAppearance.dialogueTheme || "light" : undefined}
+    <div className="vn-shell" inert={inactive||undefined} ref={vnShellRef} data-vn-theme={vnTheme || "default"} data-world-dialogue={worldMode ? worldAppearance.theme : undefined}
       data-world-surface={worldMode ? portraitSurface : undefined}
-      data-dialogue-style={worldAppearance.dialogueStyle || "plain"}
-      data-status-style={worldAppearance.statusStyle || "plain"} onClick={() => {
+      data-dialogue-style={worldMode ? worldAppearance.dialogueStyle : worldPreferences.dialogueStyle || "plain"}
+      data-status-style={worldMode ? worldAppearance.statusStyle : worldPreferences.statusStyle || "plain"} onClick={() => {
       if (inactive || settingsOpen || roundReviewOpen || historyOpen || showArchiveConfirm || showReplayConfirm || showScenePicker || showBeatsPanel) return;
       if (isReplaying) { advanceReplay(); return; }
       if (waitingForInput && !isArchived) { setWaitingForInput(false); return; }

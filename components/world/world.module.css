@@ -1303,43 +1303,25 @@
 }
 .app :global(.vn-shell[data-world-dialogue=dark]) {
   --vn-box-bg: #171a1a;
-  --vn-box-glass: #171a1add;
-  --vn-box-border: #505856;
-  --vn-text-color: #f1f3ee;
-  --vn-name-bg: #202625;
-  --vn-name-border: #505856;
-  --vn-name-color: #edf1ec;
-  --vn-speaker-line-color: #505856;
-  --vn-narration-color: #c2cdc5
-}
-.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) {
-  --vn-box-bg: #2a2115;
-  --vn-box-glass: #2a2115df;
-  --vn-box-border: #846031;
-  --vn-text-color: #f9edcf;
-  --vn-name-bg: #3d2e19;
+  --vn-box-glass: #171a1a87;
+  --vn-box-border: #ffffff29;
+  --vn-text-color: #fff;
+  --vn-name-bg: #222525;
   --vn-name-border: var(--vn-box-border);
-  --vn-name-color: var(--vn-text-color);
+  --vn-name-color: #fff;
   --vn-speaker-line-color: var(--vn-box-border);
-  --vn-narration-color: #cfb88d;
-  --vn-accent: #e1b86f;
+  --vn-narration-color: #d5d7d7;
+  --vn-status-bg: var(--vn-box-bg);
+  --vn-status-glass: var(--vn-box-glass);
+  --vn-status-ink: #fff;
+  --vn-status-line: #ffffff22;
+  --vn-status-accent: #cbb484;
+  --vn-status-track: #ffffff32;
+  --vn-glass-sheen: linear-gradient(155deg, #ffffff20, transparent 55%, #ffffff0a);
 }
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-option-btn),
-.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark] .vn-topbar-btn) {
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-option-btn) {
   color: var(--vn-text-color);
   background: var(--vn-name-bg);
-  border-color: var(--vn-box-border);
-}
-.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .meetingInfo { color: #ffedbc; }
-.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .meetingStar,
-.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .meetingTools > button {
-  color: var(--vn-text-color);
-  background: var(--vn-name-bg) !important;
-  border-color: var(--vn-box-border) !important;
-}
-.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .moreTools {
-  color: var(--vn-text-color);
-  background: var(--vn-box-glass);
   border-color: var(--vn-box-border);
 }
 .app :global(.vn-shell[data-dialogue-style=glass] .vn-dialogue-inner) { background: var(--vn-box-glass); }
@@ -1449,6 +1431,145 @@
   color: var(--world-muted);
   font-size: 13px;
 }
+
+/* The dark VN surfaces share the scene, neutral gray, and white controls. */
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingHeader {
+  background: linear-gradient(to bottom, #0005, transparent);
+}
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingInfo {
+  color: #fff;
+  text-shadow: 0 1px 3px #0007, 0 3px 12px #0005;
+}
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingClock {
+  font-size: clamp(34px, 10.6cqi, 45px);
+  font-weight: 300;
+}
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingMeta {
+  margin-top: 6px;
+  font-weight: 400;
+}
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingTopbar button,
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingStar,
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingTools > button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  color: #fff;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.app :global(.vn-shell[data-world-dialogue=dark]) :is(.meetingTopbar, .meetingStar, .meetingTools) svg {
+  filter: drop-shadow(0 1px 3px #0009);
+}
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingTopbar button:focus-visible,
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingStar:focus-visible,
+.app :global(.vn-shell[data-world-dialogue=dark]) .meetingTools > button:focus-visible {
+  outline-color: #fffc;
+}
+.app :global(.vn-shell[data-world-dialogue=dark]) .moreTools {
+  color: #fff;
+  background: var(--vn-name-bg);
+  border-color: var(--vn-box-border);
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-dialogue-inner) {
+  min-height: 72px;
+  padding: 15px 13px 11px;
+  border-bottom: 0;
+  border-radius: 13px 13px 0 0;
+  background: var(--vn-box-bg);
+  box-shadow: 0 7px 28px #0005;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-drawer) {
+  background: var(--vn-status-bg);
+  border-top: 1px solid var(--vn-status-line);
+  border-radius: 0 0 13px 13px;
+}
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  .app :global(.vn-shell[data-world-dialogue=dark][data-dialogue-style=glass] .vn-dialogue-inner) {
+    background: var(--vn-glass-sheen), var(--vn-box-glass);
+    -webkit-backdrop-filter: blur(18px) saturate(.85);
+    backdrop-filter: blur(18px) saturate(.85);
+  }
+  .app :global(.vn-shell[data-world-dialogue=dark][data-status-style=glass] .vn-status-drawer) {
+    background: var(--vn-glass-sheen), var(--vn-status-glass);
+    -webkit-backdrop-filter: blur(18px) saturate(.85);
+    backdrop-filter: blur(18px) saturate(.85);
+  }
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-text) {
+  font-size: calc(13px * var(--app-text-scale, 1));
+  line-height: 1.65;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-name) {
+  left: 13px;
+  top: -16px;
+  padding: 3px 11px;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  font-weight: 450;
+  border-radius: 7px;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-name)::before,
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-name)::after { display: none; }
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-input-mode) { gap: 5px; margin-block: 1px 0; }
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-mode-btn) {
+  min-height: 28px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: calc(11px * var(--app-text-scale, 1));
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-input-row) { gap: 6px; margin-top: 7px; align-items: center; }
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-input-field) {
+  min-width: 0;
+  min-height: 36px;
+  padding: 8px 11px;
+  border-radius: 999px;
+  border-color: #ffffff25;
+  background: #ffffff12;
+  resize: none;
+  font-size: calc(12px * var(--app-text-scale, 1));
+  line-height: 18px;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-send-btn) {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  color: #fff;
+  background: #ffffff0a;
+  border-color: #ffffff20;
+  border-radius: 50%;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-dialogue .vn-frame-voice-btn) {
+  color: #fff;
+  background: #ffffff0a;
+  border-color: #ffffff25;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-dialogue .vn-frame-voice-btn[data-playing=true]) {
+  color: #fff;
+  background: #ffffff25;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-drawer-body) {
+  max-height: max(0px, calc(var(--vn-dialogue-clearance) - 104px));
+  padding: 4px 12px 6px;
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-bars) { gap: 4px; }
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-bar-row) { line-height: 1.3; }
+@media (max-height: 650px) {
+  .app :global(.vn-shell[data-world-dialogue=dark] .vn-dialogue) { --vn-dialogue-clearance: 174px; }
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-drawer-heading button) { color: #fff; }
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-drawer-heading button:first-child) {
+  font-size: calc(11px * var(--app-text-scale, 1));
+}
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-drawer .vn-status-bar-row > span),
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-drawer .vn-status-inner),
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-status-drawer .vn-status-empty) { opacity: 1; }
 
 /* Grouped settings and shared resource sheet */
 .settingsPage > .header, .studioPage > .header {
@@ -1730,6 +1851,7 @@
 }
 .statusToggle span { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
 .statusToggle svg { color: var(--world-accent); flex: none; }
+.app[data-world-theme=dark] .statusToggle span > svg { color: #fff; }
 .statusToggle b { font-variant-numeric: tabular-nums; }
 .statusDetails { padding: 7px 8px; border-top: 1px solid var(--world-line); max-height: 42dvh; overflow: auto; }
 .statusDetails .stateCards { gap: 5px; }

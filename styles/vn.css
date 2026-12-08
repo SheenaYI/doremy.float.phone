@@ -1848,11 +1848,6 @@
   --vn-review-bubble: #303030df;
   --vn-review-user: #4b4b4be8;
   --vn-review-bg: #181818d1;
-  --vn-status-bg: #372a18;
-  --vn-status-glass: #372a18d9;
-  --vn-status-ink: #fbebc7;
-  --vn-status-line: #856332;
-  --vn-status-accent: #d2a452;
 }
 .vn-shell :is(.vn-mode-btn, .vn-round-review button) {
   color: var(--vn-neutral-muted);
@@ -1883,7 +1878,7 @@
 .vn-dialogue-inner { border-end-start-radius: 0; border-end-end-radius: 0; }
 .vn-status-drawer .vn-status-drawer-body { padding: 8px 12px 11px; }
 .vn-status-drawer .vn-status-native { border: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
-.vn-status-drawer .vn-status-bar-row > i { background: var(--vn-status-line, var(--vn-box-border, #dfe3de)); }
+.vn-status-drawer .vn-status-bar-row > i { background: var(--vn-status-track, var(--vn-status-line, var(--vn-box-border, #dfe3de))); }
 .vn-status-drawer .vn-status-bar-row > i > b { background: var(--vn-status-accent, var(--vn-accent, currentColor)); }
 .vn-status-drawer .vn-status-chips > span { background: transparent; border-color: var(--vn-status-line, var(--vn-box-border, #dfe3de)); }
 .vn-status-drawer .vn-status-inner { border-color: var(--vn-status-line, var(--vn-box-border, #dfe3de)); }
