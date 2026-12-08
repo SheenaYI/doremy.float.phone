@@ -1,4 +1,4 @@
-import { kvGet, kvSet, isKvHydrated, registerDynamicPrefix } from './kv-db';
+import { kvGet, kvSet, kvRemove, isKvHydrated, registerDynamicPrefix } from './kv-db';
 export type WorldTouchMask = {
     cols: number;
     rows: number;
@@ -39,8 +39,12 @@ export function loadWorldTouchMask(characterId: string, spriteId: string): World
 catch {
     return null;
 } }
-export function saveWorldTouchMask(characterId: string, spriteId: string, mask: WorldTouchMask) { if (!isKvHydrated())
-    throw new Error('本地数据仍在加载'); kvSet(`${PREFIX}${characterId}:${spriteId}`, JSON.stringify(mask)); }
+export function saveWorldTouchMask(characterId: string, spriteId: string, mask: WorldTouchMask | null) {
+    if (!isKvHydrated()) throw new Error('本地数据仍在加载');
+    const key = `${PREFIX}${characterId}:${spriteId}`;
+    if (mask) kvSet(key, JSON.stringify(mask));
+    else kvRemove(key);
+}
 export function containImageRect(w: number, h: number, iw: number, ih: number) { const scale = Math.min(w / iw, h / ih); return { x: (w - iw * scale) / 2, y: (h - ih * scale) / 2, w: iw * scale, h: ih * scale }; }
 export function touchImagePoint(clientX: number, clientY: number, rect: {
     left: number;
@@ -99,4 +103,26 @@ export function deriveTouchMask(cols: number, rows: number, alpha: Uint8Array, e
     box('嘴唇',mx-unit*.52,my-unit*.26,unit*1.04,unit*.52);
     box('头顶',ex-unit*.6,top,unit*1.2,Math.max(0,ey-unit*2.7-top));
     return {cols,rows,parts,rle:encodeTouchCells(cells)};
+}
+
+export type WorldTouchHit =
+    | { kind: 'hit'; part: string }
+    | { kind: 'transparent' | 'outside' | 'unconfigured' | 'miss' | 'loading' };
+
+export function testWorldTouch(
+    point: { x: number; y: number } | null,
+    alpha: number | undefined,
+    mask: WorldTouchMask | null,
+    cells: Uint8Array | null,
+): WorldTouchHit {
+    if (!point) return { kind: 'outside' };
+    if (alpha === undefined) return { kind: 'loading' };
+    if (alpha <= 24) return { kind: 'transparent' };
+    if (!mask || !cells) return { kind: 'unconfigured' };
+    const part = hitWorldTouch(mask, cells, point.x, point.y);
+    return part ? { kind: 'hit', part } : { kind: 'miss' };
+}
+
+export function touchPartColor(index: number, alpha = .5) {
+    return `hsla(${(index * 137.5 + 160) % 360}, 75%, 60%, ${alpha})`;
 }

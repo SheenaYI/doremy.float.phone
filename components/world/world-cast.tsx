@@ -2,14 +2,15 @@
 import { memo, useMemo, useEffect, useState } from 'react';
 import { loadCharacters } from '@/lib/character-storage';
 import { loadVnSprites, findSpriteAsset, VN_ASSETS_UPDATED_EVENT } from '@/lib/vn-asset-storage';
-import { getWorldLook, WORLD_EVENT } from '@/lib/world-storage';
+import { getWorldLook, getWorldScenePortraitLayout, WORLD_EVENT } from '@/lib/world-storage';
 import type { VnFrame } from '@/lib/vn-types';
 import { WorldAsset } from './world-ui';
 import styles from './world.module.css';
-export const WorldCast = memo(function WorldCast({ ids, frames, index }: {
+export const WorldCast = memo(function WorldCast({ ids, frames, index, surface = 'meeting' }: {
     ids: string[];
     frames: VnFrame[];
     index: number;
+    surface?: 'meeting' | 'story';
 }) {
     const [revision, bump] = useState(0);
     useEffect(() => { const update = (e: Event) => { const d = (e as CustomEvent).detail; if (d?.kind === 'look' && d.characterIds?.some((id: string) => ids.includes(id)))
@@ -33,10 +34,7 @@ export const WorldCast = memo(function WorldCast({ ids, frames, index }: {
             const sprite = findSpriteAsset(sprites, latest[id] || '', id) || defaultSprite;
             if (!sprite) return null;
 
-            // Expressions can override the default portrait's placement one axis at a time.
-            const x = sprite.layout?.x ?? defaultSprite?.layout?.x ?? look.x;
-            const y = sprite.layout?.y ?? defaultSprite?.layout?.y ?? look.y;
-            const scale = sprite.layout?.scale ?? defaultSprite?.layout?.scale ?? look.scale;
+            const { x, y, scale } = getWorldScenePortraitLayout(look, sprite, surface, defaultSprite);
             const count = ids.length;
             const solo = count === 1;
             return <div key={id} style={{

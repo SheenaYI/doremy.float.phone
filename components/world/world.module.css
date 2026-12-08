@@ -6,32 +6,32 @@
   overflow: hidden;
   background: var(--world-bg);
   color: var(--world-ink);
-  --world-bg: #fafaf8;
-  --world-surface: #fff;
-  --world-ink: #242624;
-  --world-muted: #6c716d;
-  --world-line: #dfe3de;
-  --world-accent: #51685b;
-  --world-soft: #edf1ec;
-  --world-overlay: #fffffff0;
-  --world-selection: #d8e3d9;
-  --world-scrollbar: #b4beb5;
+  --world-bg: #eef2f5;
+  --world-surface: #fcfdfe;
+  --world-ink: #25343d;
+  --world-muted: #5e6e78;
+  --world-line: #e2e8ec;
+  --world-accent: #426d82;
+  --world-soft: #e4ebef;
+  --world-overlay: #fcfdfeeb;
+  --world-selection: #d8e7ee;
+  --world-scrollbar: #aebdc5;
   color-scheme: light;
   font-family: var(--font-ui, -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif);
   font-size: 14px;
   line-height: 1.6
 }
 .app[data-world-theme=dark] {
-  --world-bg: #171c19;
-  --world-surface: #222a25;
-  --world-ink: #edf1ec;
-  --world-muted: #b3bfb5;
-  --world-line: #435047;
-  --world-accent: #b4cdbb;
-  --world-soft: #2c3830;
-  --world-overlay: #222a25f2;
-  --world-selection: #435c4a;
-  --world-scrollbar: #65796b;
+  --world-bg: #161d21;
+  --world-surface: #263136;
+  --world-ink: #f0f4f5;
+  --world-muted: #a3b0b7;
+  --world-line: #3a474d;
+  --world-accent: #a8c9d6;
+  --world-soft: #303e45;
+  --world-overlay: #263136f2;
+  --world-selection: #3a505b;
+  --world-scrollbar: #627881;
   color-scheme: dark;
 }
 
@@ -652,20 +652,6 @@
 .rolePortrait .assetFallback {
   background: transparent
 }
-.roleToolbar {
-  position: absolute;
-  right: 14px;
-  top: 14px;
-  display: flex;
-  gap: 6px;
-  flex-direction: column;
-  z-index: 3
-}
-.roleToolbar button {
-  background: var(--world-overlay);
-  border: 1px solid var(--world-line);
-  padding: 10px
-}
 .touchResponse {
   position: absolute;
   left: 18px;
@@ -694,27 +680,6 @@
   width: 32px;
   min-height: 32px;
   padding: 4px
-}
-.roleBottom {
-  flex-shrink: 0;
-  padding: 14px 18px max(18px,env(safe-area-inset-bottom));
-  background: var(--world-bg)
-}
-.roleIdentity {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin: 0 0 10px
-}
-.roleIdentity h2 {
-  font-size: 21px;
-  font-weight: 500;
-  margin: 0
-}
-.roleIdentity button {
-  font-size: 12px;
-  color: var(--world-muted)
 }
 .stateCards {
   display: grid;
@@ -765,18 +730,6 @@
   height: 100%;
   background: var(--world-accent)
 }
-.roleScores { display: flex; gap: 6px; flex-wrap: wrap; }
-.roleScores span { padding: 4px 8px; border: 1px solid var(--world-line); border-radius: 999px; font-size: 11px; color: var(--world-muted); }
-.roleScores b { color: var(--world-ink); }
-.meetButton {
-  display: flex!important;
-  margin-top: 14px;
-  width: 100%;
-  background: var(--world-selection)!important;
-  color: var(--world-ink)!important;
-  border: 1px solid var(--world-line)!important;
-  min-height: 48px!important
-}
 .roleEmpty {
   position: absolute;
   inset: 0;
@@ -793,25 +746,6 @@
 .roleEmpty p {
   margin: 0;
   font-size: 13px
-}
-.settingsNav {
-  display: flex;
-  gap: 18px;
-  padding: 0 22px;
-  flex-shrink: 0;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--world-line)
-}
-.settingsNav button {
-  flex-shrink: 0;
-  border-radius: 0;
-  font-size: 14px;
-  padding: 11px 0;
-  border-bottom: 2px solid transparent
-}
-.settingsNav button[aria-pressed=true] {
-  border-bottom-color: var(--world-ink);
-  font-weight: 600
 }
 .imageChoice {
   display: flex;
@@ -1291,9 +1225,6 @@
   .stateCards {
     gap: 16px
   }
-  .roleBottom {
-    padding-inline: max(22px,calc((100% - 660px)/2))
-  }
 }
 @media(max-height:650px) {
   .home {
@@ -1309,9 +1240,6 @@
   }
   .roleStage {
     min-height: 170px
-  }
-  .roleBottom {
-    padding-top: 8px
   }
   .stateCards article {
     padding: 8px
@@ -1493,3 +1421,437 @@
 .app :global(.vn-shell[data-world-dialogue] .vn-mode-btn[aria-pressed=true][data-mode=dialogue]) { background: #315746; color: #fff; border-color: #689780; }
 .app :global(.vn-shell[data-world-dialogue] .vn-mode-btn[aria-pressed=true][data-mode=narration]) { background: #654d72; color: #fff; border-color: #a290b1; }
 .app :global(.vn-shell[data-world-dialogue] .vn-input-field[data-mode=narration]) { border-color: #a290b1; }
+
+/* Grouped settings and shared resource sheet */
+.settingsPage > .header, .studioPage > .header {
+  border-bottom: 0;
+  padding-inline: max(16px, calc((100% - 620px) / 2));
+  min-height: 56px;
+}
+.settingsPage > .header button:first-child {
+  color: var(--world-accent);
+  border: 0;
+  border-radius: 50%;
+  background: var(--world-soft);
+}
+.settingsHome, .settingsDetail {
+  padding: 10px max(16px, calc((100% - 620px) / 2)) max(28px, env(safe-area-inset-bottom));
+}
+.settingsTitle {
+  font-size: 30px;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+  margin: 6px 0 18px;
+}
+.app .worldSummary {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr) auto;
+  gap: 13px;
+  width: 100%;
+  padding: 13px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--world-soft);
+  text-align: start;
+}
+.worldSummary > .asset {
+  height: 70px;
+  background: var(--world-line);
+  border-radius: 13px;
+}
+.worldSummary strong, .portraitSummary strong, .studioSprite strong {
+  display: block;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.worldSummary strong { font-size: 22px; }
+.worldSummary small, .portraitSummary small, .studioSprite small {
+  display: block;
+  font-size: 12px;
+  color: var(--world-muted);
+}
+.worldSummary > svg { color: var(--world-accent); }
+.settingGroup { margin-top: 19px; }
+.settingGroup h3 {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--world-muted);
+  margin: 0 0 6px 2px;
+}
+.groupRows {
+  background: var(--world-surface);
+  border-radius: 16px;
+  overflow: hidden;
+  padding: 0 12px;
+}
+.app .groupRows button {
+  width: 100%;
+  justify-content: initial;
+  display: grid;
+  grid-template-columns: 31px auto minmax(0, 1fr) 16px;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+  font-size: 15px;
+}
+.app .groupRows button + button { border-top: 1px solid var(--world-line); }
+.groupRows small {
+  text-align: end;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.groupRows small, .groupRows button > svg { color: var(--world-muted); }
+.settingIcon {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--world-soft);
+  color: var(--world-accent);
+}
+.settingIcon[data-setting=appearance], .settingIcon[data-setting=character] { background: #7689a9; color: white; }
+.settingIcon[data-setting=map] { background: #528578; color: white; }
+.settingIcon[data-setting=interaction] { background: #8b74a0; color: white; }
+.settingIcon[data-setting=story] { background: #8d7556; color: white; }
+.settingsDetail > .section {
+  background: var(--world-surface);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin: 0 0 12px;
+  gap: 8px;
+}
+.settingsDetail .section > h2 { font-size: 15px; margin-bottom: 4px; }
+.settingsDetail .section > label {
+  padding-block: 5px;
+}
+.settingsDetail .section > label + label { border-top: 1px solid var(--world-line); }
+.settingsDetail label > select, .settingsDetail label > input:not([type=checkbox]):not([type=range]), .settingsDetail textarea {
+  min-height: 36px;
+  padding: 5px 8px;
+  margin-top: 4px;
+  border-color: transparent;
+  background: var(--world-soft);
+  font-size: 15px;
+}
+.settingsDetail input[type=range], .studioPage input[type=range] { accent-color: var(--world-accent); }
+.settingsDetail .section > label:has(> select):not(.checkRow) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 53%);
+  align-items: center;
+  gap: 6px;
+}
+.settingsDetail .section > label:has(> select) > select { margin: 0; }
+.settingsDetail .checkRow { min-height: 44px; gap: 9px; }
+.settingsDetail .checkRow input, .previewControls .checkRow input {
+  appearance: none;
+  width: 36px;
+  height: 22px;
+  border: 0;
+  padding: 2px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--world-line);
+  display: inline-block;
+  flex: 0 0 auto;
+}
+.settingsDetail .checkRow input::before, .previewControls .checkRow input::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+}
+.settingsDetail .checkRow input:checked, .previewControls .checkRow input:checked { background: var(--world-accent); }
+.settingsDetail .checkRow input:checked::before, .previewControls .checkRow input:checked::before { transform: translateX(14px); }
+.app .settingsDetail .listRow { border: 0; border-top: 1px solid var(--world-line); border-radius: 0; padding-inline: 0; }
+.settingsDetail details > summary { cursor: pointer; padding-block: 8px; }
+.settingsDetail .imageChoice button { margin: 3px 5px 3px 0; }
+.portraitSummary {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  margin-block: 2px 5px;
+}
+.portraitSummary .asset, .studioSprite .asset, .pickerRows .asset { background: var(--world-soft); border-radius: 9px; }
+.portraitSummary .asset { height: 64px; }
+.libraryBody { flex: 1; min-height: 0; overflow: auto; }
+.segmented {
+  display: flex;
+  gap: 3px;
+  border-radius: 12px;
+  padding: 3px;
+  background: var(--world-soft);
+}
+.app .segmented button {
+  flex: 1;
+  border: 1px solid transparent;
+  padding: 4px 3px;
+  min-height: 36px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.app .segmented button[aria-pressed=true] {
+  background: var(--world-surface);
+  border-color: var(--world-line);
+  color: var(--world-accent);
+  font-weight: 650;
+}
+.worldDialog {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(calc(100% - 16px), 560px);
+  max-height: 75vh;
+  max-height: min(75dvh, 630px);
+  margin: auto auto max(8px, env(safe-area-inset-bottom));
+  padding: 12px 14px 16px;
+  color: var(--world-ink);
+  background: var(--world-surface);
+  border: 1px solid var(--world-line);
+  border-radius: 20px;
+  overflow: auto;
+}
+.worldDialog[open] { z-index: 60; }
+.worldDialog::backdrop { background: rgba(10, 17, 20, .48); }
+.worldDialog > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 8px; }
+.worldDialog h2 { font-size: 17px; margin: 0; }
+.worldDialog p { color: var(--world-muted); }
+.pickerRows { padding-top: 8px; }
+.app .pickerRows button {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  justify-content: start;
+  text-align: start;
+  padding-inline: 5px;
+}
+.app .pickerRows button + button { border-top: 1px solid var(--world-line); }
+.pickerRows .asset { width: 44px; height: 50px; flex: 0 0 auto; }
+.pickerRows button > span:not(.asset) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pickerRows small { display: block; color: var(--world-muted); font-size: 12px; }
+.pickerRows button > svg { color: var(--world-accent); }
+
+/* Scene overlays preserve the portrait stage geometry. */
+.rolePage .roleStage { min-height: 0; }
+.roleBackground { opacity: 1; }
+.roleTop {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: grid;
+  pointer-events: none;
+}
+.roleTop > * { pointer-events: auto; }
+.roleTop .header {
+  justify-self: stretch;
+  min-height: 53px;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+  padding: calc(var(--page-header-safe-top, env(safe-area-inset-top, 0px)) + 6px) 12px 3px;
+}
+.roleTop .header button, .roleTop .header h1, .rolePlace, .previewIdentity, .statusGlass, .roleToolbar, .roleControls .meetButton, .rolePage .touchResponse, .editorTools {
+  background: var(--world-overlay);
+  border: 1px solid var(--world-line);
+  border-radius: 14px;
+}
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  .roleTop .header button, .roleTop .header h1, .rolePlace, .previewIdentity, .statusGlass, .roleToolbar, .roleControls .meetButton, .rolePage .touchResponse, .editorTools {
+    background: var(--world-overlay);
+    background: color-mix(in srgb, var(--world-surface) 74%, transparent);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+}
+.roleTop .header button, .roleTop .header h1 { pointer-events: auto; }
+.roleTop .header > div { gap: 4px; }
+.roleTop .header h1 {
+  justify-self: start;
+  align-self: center;
+  font-size: 15px;
+  padding: 4px 9px;
+  max-width: 100%;
+}
+.rolePlace {
+  justify-self: start;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  margin: 0 12px 6px;
+  padding: 1px 8px;
+  font-size: 11px;
+  color: var(--world-muted);
+}
+.statusGlass { margin: 0 12px; overflow: hidden; }
+.app button.statusToggle {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  min-height: 42px;
+  gap: 4px;
+  padding: 5px 9px;
+}
+.statusToggle span { display: flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; }
+.statusToggle svg { color: var(--world-accent); flex: none; }
+.statusToggle b { font-variant-numeric: tabular-nums; }
+.statusDetails { padding: 7px 8px; border-top: 1px solid var(--world-line); max-height: 42dvh; overflow: auto; }
+.statusDetails .stateCards { gap: 5px; }
+.statusDetails .stateCards article { padding: 3px 5px; background: transparent; border: 0; }
+.statusDetails .stateCards article > div { margin-top: 3px; }
+.statusFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 6px;
+  padding-inline: 4px;
+  font-size: 12px;
+  color: var(--world-muted);
+}
+.app .statusFoot button { min-height: 36px; padding: 2px 7px; }
+.roleControls {
+  position: absolute;
+  inset: auto 12px max(10px, env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  pointer-events: none;
+}
+.roleControls > * { pointer-events: auto; }
+.roleToolbar { display: flex; padding: 2px; }
+.app .roleToolbar button, .app .editorTools button { border: 0; padding: 4px; min-width: 36px; }
+.app .roleControls .meetButton { padding: 5px 10px; font-size: 13px; font-weight: 650; }
+.rolePage .touchResponse { inset: auto 12px max(63px, calc(env(safe-area-inset-bottom) + 53px)); z-index: 2; max-height: 26%; overflow: auto; }
+.rolePage .touchResponse small { margin: 0; }
+.rolePage .touchResponse .notice { margin: 3px 0; }
+
+/* Portrait studio */
+.studioHeader { padding: 0 12px 7px; flex: none; }
+.app .studioSprite {
+  width: 100%;
+  justify-content: start;
+  padding: 2px 4px 7px;
+  border: 0;
+  text-align: start;
+}
+.studioSprite .asset { width: 36px; height: 42px; flex: 0 0 auto; }
+.studioSprite > span:not(.asset) { flex: 1; min-width: 0; }
+.studioSprite > svg { color: var(--world-muted); }
+.positionEditor, .previewEditor, .regionEditor, .touchEditor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.regionEditor[hidden] { display: none; }
+.studioScreen {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--world-soft);
+}
+.studioScreenClip {
+  position: relative;
+  overflow: hidden;
+  outline: 1px solid var(--world-line);
+}
+.studioScreenFrame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  transform-origin: top left;
+}
+.positionEditor .roleStage { min-height: 0; touch-action: none; cursor: grab; }
+.positionEditor .roleStage:active { cursor: grabbing; }
+.roleStage[data-bottom-aligned=true] .rolePortrait img { object-position: center bottom; }
+.positionGuides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.positionGuides span { position: absolute; background: #ffffff95; box-shadow: 0 0 1px #25343d; }
+.positionGuides span:first-child { height: 1px; left: 0; right: 0; top: 50%; }
+.positionGuides span:nth-child(2) { width: 1px; top: 0; bottom: 0; left: 50%; }
+.positionGuides i { position: absolute; inset: 10% 12px; border: 1px dashed #ffffffb0; }
+.positionTools, .previewControls, .editorDock {
+  padding: 7px 12px max(7px, env(safe-area-inset-bottom));
+  background: var(--world-bg);
+  flex: 0 0 auto;
+}
+.layoutSliders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 5px 0; }
+.layoutSliders output { float: right; font-variant-numeric: tabular-nums; }
+.app .studioPage input[type=range] { padding: 0; background: transparent; border: 0; min-height: 24px; margin: 0; }
+.positionActions { display: flex; gap: 5px; }
+.app .positionActions button { min-height: 36px; padding: 3px 8px; font-size: 12px; }
+.positionTools .hint, .previewControls .hint { margin: 4px 0 0; }
+.studioPage > .notice { margin: 2px 10px 5px; padding: 4px 8px; }
+.previewIdentity { margin: calc(var(--page-header-safe-top, env(safe-area-inset-top, 0px)) + 6px) 12px 6px; padding: 4px 9px; width: fit-content; }
+.previewIdentity small { display: block; color: var(--world-muted); font-size: 11px; }
+.previewControls { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.previewControls .hint { flex: 0 0 100%; }
+.previewControls .checkRow { display: flex; }
+.portraitMask { position: absolute; pointer-events: none; image-rendering: pixelated; }
+.touchEditor { position: relative; }
+.touchEditor .editorCanvas { flex: 1; height: auto; min-height: 0; }
+.editorCaption {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  padding: 3px 8px;
+  background: var(--world-overlay);
+  border-radius: 10px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.editorDock { max-height: 42%; overflow: auto; }
+.editorTools {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 auto 4px;
+  padding: 1px 2px;
+}
+.app .editorTools button[aria-pressed=true], .app .positionActions button[aria-pressed=true] { background: var(--world-selection); }
+.touchEditor .partList { margin: 5px 0; flex-wrap: nowrap; overflow-x: auto; }
+.app .partList button { flex: none; min-height: 35px; white-space: nowrap; padding: 3px 6px; }
+.partList i { width: 8px; height: 8px; border-radius: 50%; }
+.partDetails summary { color: var(--world-muted); font-size: 12px; cursor: pointer; }
+.touchEditor .notice { margin: 4px 0; padding: 4px 7px; }
+.imageOverlay { position: absolute; inset: 0; z-index: 32; background: var(--world-bg); }
+.libraryBody :global(.vna-studio), .libraryBody :global(.vna-naming-dialog), .libraryBody :global(.vna-layout-dialog),
+.libraryBody :global(.ui-dialog) { background: var(--world-surface); color: var(--world-ink); border-color: var(--world-line); box-shadow: none; }
+.libraryBody :global(.vna-studio-header), .libraryBody :global(.vna-tabs), .libraryBody :global(.vna-add-bar),
+.libraryBody :global(.vna-char-select), .libraryBody :global(.vna-card), .libraryBody :global(.vna-empty),
+.libraryBody :global(.vna-naming-input), .libraryBody :global(.vna-naming-btns) {
+  background: var(--world-soft);
+  border-color: var(--world-line);
+  box-shadow: none;
+}
+.libraryBody :global(.vna-assets-title), .libraryBody :global(.vna-naming-title),
+.libraryBody :global(.vna-char-select), .libraryBody :global(.vna-layout-controls),
+.libraryBody :global(.vna-naming-input) { color: var(--world-ink); }
+.libraryBody :global(.vna-tab), .libraryBody :global(.vna-assets-subtitle), .libraryBody :global(.vna-empty-hint),
+.libraryBody :global(.vna-naming-hint) { color: var(--world-muted); }
+.libraryBody :global(.vna-tab[data-active=true]), .libraryBody :global(.vna-count) {
+  background: var(--world-surface);
+  color: var(--world-accent);
+  box-shadow: none;
+}
+.libraryBody :global(.vna-tabs) { width: 100%; }
+.libraryBody :global(.vna-tab) { flex: 1; min-width: 0; }

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { Eraser, ImagePlus, Loader2, Trash2, User, Mountain, AlertCircle } from "lucide-react";
+import { Eraser, ImagePlus, Loader2, Scan, Trash2, User, Mountain, AlertCircle } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
 import {
+  VN_ASSETS_UPDATED_EVENT,
   loadVnScenes,
   addVnScene,
   deleteVnScene,
@@ -26,14 +27,19 @@ type Tab = "scenes" | "sprites" | "maps";
 
 interface VnAssetPageProps {
   onNotice?: (msg: string) => void;
+  initialTab?: Tab;
+  initialCharacterId?: string;
+  worldHost?: boolean;
+  onWorldInteraction?: (sprite: VnSpriteAsset) => void;
+  onGenerate?: (kind: "portrait" | "scene", characterId: string) => void;
 }
 
-export function VnAssetPage({ onNotice }: VnAssetPageProps) {
-  const [tab, setTab] = useState<Tab>("scenes");
+export function VnAssetPage({ onNotice, initialTab = "scenes", initialCharacterId = "", worldHost = false, onWorldInteraction, onGenerate }: VnAssetPageProps) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [scenes, setScenes] = useState<VnSceneAsset[]>([]);
   const [sprites, setSprites] = useState<VnSpriteAsset[]>([]);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const [selectedCharId, setSelectedCharId] = useState<string>("");
+  const [selectedCharId, setSelectedCharId] = useState(initialCharacterId);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingName, setPendingName] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -51,7 +57,11 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
     setSprites(loadVnSprites());
   }, []);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    reload();
+    window.addEventListener(VN_ASSETS_UPDATED_EVENT, reload);
+    return () => window.removeEventListener(VN_ASSETS_UPDATED_EVENT, reload);
+  }, [reload]);
 
   // Load thumbnails for visible assets
   useEffect(() => {
@@ -127,6 +137,7 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
     try {
       const result = await removeConnectedEdgeBackgroundFromDataUrl(imageDataUrl, { tolerance: 42, feather: 2 });
       await saveThemeAssetFromBlob(result.blob, "vn_sprite", assetId);
+      window.dispatchEvent(new CustomEvent(VN_ASSETS_UPDATED_EVENT, { detail: { assetId } }));
       const refreshed = await getThemeAssetDataUrl(assetId);
       if (refreshed) {
         setThumbs((prev) => ({ ...prev, [assetId]: refreshed }));
@@ -161,7 +172,7 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
     "--vna-layout-preview-width": `${layoutPreviewWidth}px`,
     "--vna-viewport-aspect-ratio": vnViewportAspectRatio,
   } as CSSProperties;
-  const portalTarget = typeof document !== "undefined" ? phoneScreen ?? document.body : null;
+  const portalTarget = typeof document !== "undefined" ? (worldHost ? document.querySelector("[data-world-asset-library]") : null) ?? phoneScreen ?? document.body : null;
 
   return (
     <div className="vna-page">
@@ -658,6 +669,9 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
               </select>
             </span>
           </div>
+          {onGenerate && tab !== "maps" && <button disabled={!selectedCharId} onClick={() => onGenerate(tab === "sprites" ? "portrait" : "scene", selectedCharId)}>
+            <ImagePlus size={16}/>{tab === "sprites" ? "生成立绘" : "生成场景"}
+          </button>}
         </div>
 
         <div className="vna-assets-body">
@@ -761,15 +775,20 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
       {confirmDeleteId && (
         <ConfirmDialog
           title="确认删除？"
-          message="删除后无法恢复。是否继续？"
+          message={tab === "sprites" ? "删除后无法恢复。历史章节原文保留，对应立绘将按现有资源回退显示。" : "删除后无法恢复。是否继续？"}
           icon={AlertCircle}
           variant="danger"
           confirmLabel="确认删除"
           cancelLabel="取消"
-          onConfirm={() => {
-            if (tab === "scenes") handleDeleteScene(confirmDeleteId);
-            else handleDeleteSprite(confirmDeleteId);
-            setConfirmDeleteId(null);
+          onConfirm={async () => {
+            try {
+              if (tab === "scenes") await handleDeleteScene(confirmDeleteId);
+              else await handleDeleteSprite(confirmDeleteId);
+            } catch (error) {
+              onNotice?.(error instanceof Error ? error.message : "删除资源失败");
+            } finally {
+              setConfirmDeleteId(null);
+            }
           }}
           onCancel={() => setConfirmDeleteId(null)}
         />
@@ -834,6 +853,10 @@ export function VnAssetPage({ onNotice }: VnAssetPageProps) {
         return createPortal(
           <div className="modal-overlay vna-layout-overlay" onClick={() => { setEditingLayoutAsset(null); reload(); }}>
             <div className="modal-dialog vna-layout-dialog" style={layoutPreviewStyle} onClick={(e) => e.stopPropagation()}>
+              {isSprite && onWorldInteraction && <button onClick={() => {
+                const sprite = sprites.find(item => item.id === la.id);
+                if (sprite) onWorldInteraction(sprite);
+              }}><Scan size={17}/>世界互动配置</button>}
               <div className="modal-body" style={{ padding: 0 }}>
                 {/* Preview */}
                 <div className="vna-layout-preview">

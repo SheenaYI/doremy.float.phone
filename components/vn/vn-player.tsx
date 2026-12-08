@@ -25,7 +25,7 @@ import {
 import type { VnFrameAudio, VnMessage } from "@/lib/vn-types";
 import { generateVnCompletion, summarizeVnChapter } from "@/lib/vn-engine";
 import { parseVnResponse, packageUserInput, packageMultiActions } from "@/lib/vn-parser";
-import { resolveVnAssetMap as resolveOriginalVnAssetMap, loadVnScenes, getVnSceneLayout, getVnSpriteLayout } from "@/lib/vn-asset-storage";
+import { resolveVnAssetMap as resolveOriginalVnAssetMap, loadVnScenes, getVnSceneLayout, findSpriteAsset, loadVnSprites } from "@/lib/vn-asset-storage";
 import { resolveUserIdentity } from "@/lib/settings-storage";
 import { loadCharacters } from "@/lib/character-storage";
 import { incrementEventCounter } from "@/lib/memory-storage";
@@ -51,7 +51,7 @@ import { loadVnMaps } from "@/lib/vn-map-storage";
 import { WorldAsset } from "../world/world-ui";
 import { WorldSettings } from "../world/world-settings";
 import { getThemeAssetMap } from "@/lib/theme-storage";
-import { loadWorldData, loadWorldGallery, WORLD_EVENT } from "@/lib/world-storage";
+import { getWorldLook, getWorldScenePortraitLayout, loadWorldData, loadWorldGallery, WORLD_EVENT } from "@/lib/world-storage";
 import { WORLD_CG_EVENT } from "@/lib/world-image";
 import type { WorldImageRequest } from "../world/world-image-composer";
 import type { WorldGalleryImage } from "@/lib/world-types";
@@ -61,6 +61,7 @@ import { Images, MoreHorizontal, Sparkles, Stars } from "lucide-react";
 interface VnPlayerProps {
   sessionId?: string;
   worldMode?: boolean;
+  portraitSurface?: "meeting" | "story";
   inactive?: boolean;
   onOpenChapters?: () => void;
   onImage?: (request:WorldImageRequest) => void;
@@ -117,7 +118,7 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   return response.blob();
 }
 
-export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=false, onOpenChapters, onImage, onWorldMeet, onWorldChapter, characterId, chapterIndex, onClose, onChapterEnd, vnTheme }: VnPlayerProps) {
+export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSurface="meeting", inactive=false, onOpenChapters, onImage, onWorldMeet, onWorldChapter, characterId, chapterIndex, onClose, onChapterEnd, vnTheme }: VnPlayerProps) {
   const [allFrames, setAllFrames] = useState<VnFrame[]>([]);
   const [frameIdx, setFrameIdx] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
@@ -1171,8 +1172,9 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
       )}
 
       {/* ── Character Sprite ── */}
-      {worldMode ? <WorldCast ids={participantIds} frames={isReplaying?replayFrames:allFrames} index={isReplaying?replayIdx:frameIdx}/> : currentSprite && (() => {
-        const spl = getVnSpriteLayout(currentSprite, characterId);
+      {worldMode ? <WorldCast surface={portraitSurface} ids={participantIds} frames={isReplaying?replayFrames:allFrames} index={isReplaying?replayIdx:frameIdx}/> : currentSprite && (() => {
+        const resource = findSpriteAsset(loadVnSprites(characterId), currentSprite, characterId);
+        const spl = resource ? getWorldScenePortraitLayout(getWorldLook(characterId), resource, "story") : { x: 50, y: 100, scale: 100 };
         const tx = (spl.x ?? 50) - 50;   // 50=center, 0=left, 100=right
         const ty = (spl.y ?? 100) - 100;  // 100=bottom, 50=up
         const sc = (spl.scale ?? 100) / 100;

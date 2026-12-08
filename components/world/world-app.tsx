@@ -19,7 +19,7 @@ const VnPlayer = dynamic(() => import('../vn/vn-player').then(m => m.VnPlayer), 
 const VnChapters = dynamic(() => import('../vn/vn-chapters').then(m => m.VnChapters), { loading: () => <WorldBusy label="正在打开章节…"/> });
 const Settings = dynamic(() => import('./world-settings').then(m => m.WorldSettings), { loading: () => <WorldBusy label="正在打开设置…"/> });
 const ImageComposer = dynamic(() => import('./world-image-composer'), { loading: () => <WorldBusy label="正在打开生图…"/> });
-const TouchEditor = dynamic(() => import('./world-touch-editor'), { loading: () => <WorldBusy label="正在打开区域编辑…"/> });
+const PortraitStudio = dynamic(() => import('./world-portrait-studio'), { loading: () => <WorldBusy label="正在打开立绘工作室…"/> });
 type View = 'home' | 'worlds' | 'map' | 'roles' | 'role' | 'meeting';
 type Location = {
     mapId?: string;
@@ -30,6 +30,7 @@ type Meeting = {
     sessionId: string;
     characterId: string;
     chapterIndex: number;
+    portraitSurface?: 'story' | 'meeting';
 };
 export default function WorldApp({ onClose }: {
     onClose: () => void;
@@ -37,12 +38,9 @@ export default function WorldApp({ onClose }: {
     const data = useWorldData();
     const theme = data.prefs.theme === 'dark' ? 'dark' : 'light';
     const vnTheme = theme === 'dark' ? 'default' : 'ivory';
-    const [view, setView] = useState<View>('home'), [worldChoice, setWorldChoice] = useState(data.prefs.lastWorldId || data.worlds[0]?.id || ''), [characterId, setCharacterId] = useState(''), [settings, setSettings] = useState<WorldSettingsTab>(), [image, setImage] = useState<WorldImageRequest>(), [touch, setTouch] = useState<{
-        spriteId: string;
-        assetId: string;
-    }>(), [meeting, setMeeting] = useState<Meeting>(), [chapters, setChapters] = useState<Meeting>(), [notice, setNotice] = useState(''), [leaving, setLeaving] = useState<'map' | 'roles'>();
+    const [view, setView] = useState<View>('home'), [characterId, setCharacterId] = useState(''), [settings, setSettings] = useState<WorldSettingsTab>(), [image, setImage] = useState<WorldImageRequest>(), [touch, setTouch] = useState<string>(), [meeting, setMeeting] = useState<Meeting>(), [chapters, setChapters] = useState<Meeting>(), [notice, setNotice] = useState(''), [leaving, setLeaving] = useState<'map' | 'roles'>();
     const previous = useRef<View>('role'), pickLocation = useRef<Location | undefined>(undefined), navTimer = useRef<ReturnType<typeof setTimeout> | null>(null), welcomed = useRef(false);
-    const world = data.worlds.find(w => w.id === worldChoice) || data.worlds[0];
+    const world = data.worlds.find(w => w.id === data.prefs.lastWorldId) || data.worlds[0];
     useEffect(() => {
         const raw = sessionStorage.getItem('float-living-chapter');
         if (!raw) return;
@@ -54,8 +52,10 @@ export default function WorldApp({ onClose }: {
             const session = getVnSessionById(target.id);
             const chapter = session?.chapters.find(item => item.id === target.target);
             if (!session || !chapter) { setNotice('关联的章节已不可用'); return; }
+            const targetWorldId = (session.worldContext || session.meetingContext)?.worldId;
+            if (targetWorldId) patchWorldPreferences({ lastWorldId: targetWorldId });
             setCharacterId(session.characterId);
-            setMeeting({ sessionId: session.id, characterId: session.characterId, chapterIndex: chapter.index });
+            setMeeting({ sessionId: session.id, characterId: session.characterId, chapterIndex: chapter.index, portraitSurface: 'story' });
             setView('meeting');
         }).catch(() => { if (mounted) setNotice('无法打开关联章节'); });
         return () => { mounted = false; };
@@ -88,7 +88,7 @@ export default function WorldApp({ onClose }: {
                 if (!chapter)
                     chapter = startNewChapter(session.id, session.chapters.length ? '新的见面' : '初次见面')!;
             }
-            setWorldChoice(selected.id);
+            patchWorldPreferences({ lastWorldId: selected.id });
             setCharacterId(session.characterId);
             setMeeting({ sessionId: session.id, characterId: session.characterId, chapterIndex: chapter.index });
             setSettings(undefined);
@@ -101,7 +101,7 @@ export default function WorldApp({ onClose }: {
         }
     }, [data.worlds, world?.id]);
     const mapMeet = useCallback((ids: string[], location: Location) => { previous.current = 'map'; meet(ids, location); }, [meet]);
-    const openLegacy = () => { const session = createOrGetVnSession(characterId); setChapters({ sessionId: session.id, characterId, chapterIndex: session.activeChapterIndex }); };
+    const openLegacy = () => { const session = createOrGetVnSession(characterId); setChapters({ sessionId: session.id, characterId, chapterIndex: session.activeChapterIndex, portraitSurface: 'story' }); };
     const useImage = async (result: WorldGalleryImage, scope?: 'scene' | 'chapter') => {
         try {
             if (result.kind === 'cg' && result.sessionId && result.chapterIndex !== undefined) {
@@ -142,23 +142,21 @@ export default function WorldApp({ onClose }: {
             setNotice(e instanceof Error ? e.message : '应用图片失败');
         }
     };
-    const openChapter = (sessionId: string, index: number) => { const session = getVnSessionById(sessionId); if (!session)
-        return; setMeeting({ sessionId, characterId: session.characterId, chapterIndex: index }); setCharacterId(session.characterId); setSettings(undefined); setChapters(undefined); setView('meeting'); };
+    const openChapter = (sessionId: string, index: number, portraitSurface = meeting?.sessionId === sessionId ? meeting.portraitSurface : undefined) => { const session = getVnSessionById(sessionId); if (!session)
+        return; setMeeting({ sessionId, characterId: session.characterId, chapterIndex: index, portraitSurface }); setCharacterId(session.characterId); setSettings(undefined); setChapters(undefined); setView('meeting'); };
     let content;
-    if (image)
-        content = <ImageComposer request={image} onClose={() => setImage(undefined)} onUse={useImage}/>;
-    else if (touch)
-        content = <TouchEditor characterId={characterId} {...touch} onClose={() => setTouch(undefined)}/>;
+    if (touch)
+        content = <PortraitStudio characterId={characterId} world={world} initialSpriteId={touch} initialMode="regions" onClose={() => setTouch(undefined)}/>;
     else if (settings)
         content = <Settings initialTab={settings} worldId={world?.id} characterId={characterId || undefined} sessionId={meeting?.sessionId} chapterIndex={meeting?.chapterIndex} onClose={() => setSettings(undefined)} onMeet={(ids, id) => meet(ids, pickLocation.current, id)} onChapter={openChapter} onImage={setImage} onUseImage={useImage}/>;
     else if (view === 'home')
-        content = <section className={styles.page}><WorldHeader title="世界" onBack={onClose}><button aria-label="世界设置" onClick={() => setSettings('map')}><Settings2 size={20}/></button></WorldHeader><main className={styles.home}>
+        content = <section className={styles.page}><WorldHeader title="世界" onBack={onClose}><button aria-label="世界设置" onClick={() => setSettings('home')}><Settings2 size={20}/></button></WorldHeader><main className={styles.home}>
     <h2 className={styles.welcome} style={welcomed.current ? { animation: 'none' } : undefined}><span>Welcome to</span><span>my world.</span></h2>
     <button className={styles.portal} data-leaving={leaving === 'map'} onClick={() => openPortal('map')}><span className={styles.portalVisual}>{data.prefs.mapHeroAssetId ? <WorldAsset id={data.prefs.mapHeroAssetId} alt="" priority/> : <svg className={styles.portalSketch} viewBox="0 0 360 150" fill="none" aria-hidden="true"><path d="M-20 120 65 54 150 86 248 15 390 45M24-10 87 38 70 160M155-10 177 44 239 86 216 170M-5 20 125 15 163 59 350 113" stroke="currentColor" strokeWidth="1.2"/><path d="M-10 70 100 103 180 67 320 52 370 64" stroke="currentColor" strokeWidth="7" strokeOpacity=".12"/>{[[65, 54], [150, 86], [248, 15], [239, 86]].map(([x, y]) => <g key={x}><circle cx={x} cy={y} r="7" fill="var(--world-bg)" stroke="currentColor"/><circle cx={x} cy={y} r="2" fill="currentColor"/></g>)}</svg>}</span><span className={styles.portalLabel}><span><strong>地图</strong><small>{data.worlds.length ? `${data.worlds.length} 个世界，等待探索` : '从一张地图，走进你的世界'}</small></span><ArrowRight size={21} strokeWidth={1.3}/></span></button>
     <button className={styles.portal} data-leaving={leaving === 'roles'} onClick={() => openPortal('roles')}><span className={styles.portalVisual}>{data.prefs.roleHeroAssetId ? <WorldAsset id={data.prefs.roleHeroAssetId} alt="" priority/> : <span style={{ display: 'grid', placeItems: 'center', height: '100%', background: 'var(--world-soft)' }}><UserRound size={80} strokeWidth={.7} color="var(--world-muted)"/></span>}</span><span className={styles.portalLabel}><span><strong>角色</strong><small>靠近一点，和 TA 见面</small></span><ArrowRight size={21} strokeWidth={1.3}/></span></button>
   </main></section>;
     else if (view === 'worlds')
-        content = <section className={styles.page}><WorldHeader title="选择世界" onBack={() => go('home')}><button aria-label="管理世界" onClick={() => setSettings('map')}><Plus size={20}/></button></WorldHeader><div className={`${styles.scroll} ${styles.worldList}`}>{data.worlds.map(w => { const root = loadVnMaps().find(m => m.id === w.rootMapId); return <button key={w.id} className={styles.worldChoice} onClick={() => { setWorldChoice(w.id); patchWorldPreferences({ lastWorldId: w.id }); go('map'); }}><span><strong>{w.name}</strong><small>{w.characterIds.length} 位角色 · {root?.name || '尚未设置根地图'}</small></span><span className={styles.worldChoiceImage}><WorldAsset id={root?.assetId} alt=""/></span><ArrowRight size={19}/></button>; })}{!data.worlds.length && <div className={styles.empty}><Map size={36} strokeWidth={1}/><p>先为这个世界命名，再加入地图和角色。</p><button className={styles.primary} onClick={() => setSettings('map')}>建立第一个世界</button></div>}</div></section>;
+        content = <section className={styles.page}><WorldHeader title="选择世界" onBack={() => go('home')}><button aria-label="管理世界" onClick={() => setSettings('map')}><Plus size={20}/></button></WorldHeader><div className={`${styles.scroll} ${styles.worldList}`}>{data.worlds.map(w => { const root = loadVnMaps().find(m => m.id === w.rootMapId); return <button key={w.id} className={styles.worldChoice} onClick={() => { patchWorldPreferences({ lastWorldId: w.id }); go('map'); }}><span><strong>{w.name}</strong><small>{w.characterIds.length} 位角色 · {root?.name || '尚未设置根地图'}</small></span><span className={styles.worldChoiceImage}><WorldAsset id={root?.assetId} alt=""/></span><ArrowRight size={19}/></button>; })}{!data.worlds.length && <div className={styles.empty}><Map size={36} strokeWidth={1}/><p>先为这个世界命名，再加入地图和角色。</p><button className={styles.primary} onClick={() => setSettings('map')}>建立第一个世界</button></div>}</div></section>;
     else if (view === 'map' && world)
         content = <WorldMap world={world} onBack={() => go('worlds')} onSettings={() => setSettings('map')} onImage={(kind, ref) => setImage({ kind, worldId: world.id, referenceAssetId: ref, targetMapId: kind === 'map' ? loadVnMaps().find(m => m.assetId === ref)?.id : undefined })} onMeet={mapMeet} onPickMeet={location => { pickLocation.current = location; go('roles'); }}/>;
     else if (view === 'roles')
@@ -167,12 +165,12 @@ export default function WorldApp({ onClose }: {
             meet([id], pickLocation.current);
         }
         else
-            go('role'); }} onOpenAssets={() => setSettings('character')}/>;
+            go('role'); }} onOpenAssets={() => setSettings('interaction')}/>;
     else if (view === 'role' && characterId)
-        content = <WorldRole characterId={characterId} world={world?.characterIds.includes(characterId) ? world : undefined} onBack={() => go('roles')} onSettings={() => setSettings('character')} onImage={setImage} onMeet={() => { previous.current = 'role'; meet([characterId]); }} onLegacy={openLegacy} onTouchEdit={(spriteId, assetId) => setTouch({ spriteId, assetId })}/>;
+        content = <WorldRole characterId={characterId} world={world?.characterIds.includes(characterId) ? world : undefined} onBack={() => go('roles')} onSettings={() => setSettings('character')} onImage={setImage} onMeet={() => { previous.current = 'role'; meet([characterId]); }} onLegacy={openLegacy} onTouchEdit={setTouch}/>;
     else if (view === 'meeting' && meeting)
         content = null;
     else
         content = <div className={styles.empty}><p>当前世界暂不可用。</p><button onClick={() => go('home')}>返回首页</button></div>;
-    return <div className={styles.app} data-world-theme={theme}>{view === 'meeting' && meeting ? <VnPlayer key={`${meeting.sessionId}:${meeting.chapterIndex}`} {...meeting} vnTheme={vnTheme} worldMode inactive={!!image || !!chapters || !!settings} onClose={() => go(previous.current)} onChapterEnd={() => setChapters(meeting)} onOpenChapters={() => setChapters(meeting)} onImage={setImage} onWorldMeet={(ids, id) => meet(ids, {}, id)} onWorldChapter={openChapter}/> : null}{content && <div className={styles.layer}>{content}</div>}{notice && <div style={{ position: 'absolute', left: 16, right: 16, bottom: 80, zIndex: 80 }}><WorldNotice text={notice}/><button onClick={() => setNotice('')}>关闭提示</button></div>}{chapters && <div className={styles.chapterOverlay}><VnChapters key={chapters.sessionId} sessionId={chapters.sessionId} characterId={chapters.characterId} vnTheme={vnTheme} onClose={() => setChapters(undefined)} onSelect={index => openChapter(chapters.sessionId, index)}/></div>}</div>;
+    return <div className={styles.app} data-world-theme={theme}>{view === 'meeting' && meeting ? <VnPlayer key={`${meeting.sessionId}:${meeting.chapterIndex}`} {...meeting} vnTheme={vnTheme} worldMode inactive={!!image || !!chapters || !!settings} onClose={() => go(previous.current)} onChapterEnd={() => setChapters(meeting)} onOpenChapters={() => setChapters(meeting)} onImage={setImage} onWorldMeet={(ids, id) => meet(ids, {}, id)} onWorldChapter={openChapter}/> : null}{content && <div className={styles.layer} inert={!!image}>{content}</div>}{image && <div className={styles.imageOverlay}><ImageComposer request={image} onClose={() => setImage(undefined)} onUse={useImage}/></div>}{notice && <div style={{ position: 'absolute', left: 16, right: 16, bottom: 80, zIndex: 80 }}><WorldNotice text={notice}/><button onClick={() => setNotice('')}>关闭提示</button></div>}{chapters && <div className={styles.chapterOverlay}><VnChapters key={chapters.sessionId} sessionId={chapters.sessionId} characterId={chapters.characterId} vnTheme={vnTheme} onClose={() => setChapters(undefined)} onSelect={index => openChapter(chapters.sessionId, index, chapters.portraitSurface)}/></div>}</div>;
 }

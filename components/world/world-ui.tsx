@@ -2,11 +2,16 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ImageOff, Loader2 } from 'lucide-react';
 import { getThemeAssetDataUrl } from '@/lib/theme-storage';
+import { VN_ASSETS_UPDATED_EVENT } from '@/lib/vn-asset-storage';
 import { loadWorldData, WORLD_EVENT } from '@/lib/world-storage';
 import type { WorldRoleState } from '@/lib/world-types';
 import styles from './world.module.css';
 const cache = new Map<string, string>();
 const pending = new Map<string, Promise<string | null>>();
+if (typeof window !== 'undefined') window.addEventListener(VN_ASSETS_UPDATED_EVENT, event => {
+    const id = (event as CustomEvent<{ assetId: string }>).detail?.assetId;
+    if (id) { cache.delete(id); pending.delete(id); }
+});
 async function assetUrl(id: string) {
     if (/^(https?:|data:|blob:)/.test(id))
         return id;
@@ -14,11 +19,11 @@ async function assetUrl(id: string) {
         return cache.get(id)!;
     if (pending.has(id))
         return pending.get(id)!;
-    const task = getThemeAssetDataUrl(id).then(url => { if (url) {
+    const task = getThemeAssetDataUrl(id).then(url => { if (url && pending.get(id) === task) {
         if (cache.size >= 10)
             cache.delete(cache.keys().next().value!);
         cache.set(id, url);
-    } return url; }).finally(() => pending.delete(id));
+    } return url; }).finally(() => { if (pending.get(id) === task) pending.delete(id); });
     pending.set(id, task);
     return task;
 }
@@ -35,8 +40,16 @@ export const WorldAsset = memo(function WorldAsset({ id, alt = '', className = '
     const [source, setSource] = useState<{
         id: string;
         url: string;
+        revision: number;
     } | null>(null);
     const [failed, setFailed] = useState(false);
+    const [revision, refresh] = useState(0);
+    useEffect(() => {
+        if (!id) return;
+        const update = (event: Event) => { if ((event as CustomEvent<{ assetId: string }>).detail?.assetId === id) refresh(value => value + 1); };
+        window.addEventListener(VN_ASSETS_UPDATED_EVENT, update);
+        return () => window.removeEventListener(VN_ASSETS_UPDATED_EVENT, update);
+    }, [id]);
     useEffect(() => { if (priority || visible) {
         setVisible(true);
         return;
@@ -51,12 +64,12 @@ export const WorldAsset = memo(function WorldAsset({ id, alt = '', className = '
     useEffect(() => { let alive = true; setFailed(false); if (id && visible)
         void assetUrl(id).then(url => { if (alive) {
             if (url)
-                setSource({ id, url });
+                setSource({ id, url, revision });
             else
                 setFailed(true);
         } }).catch(() => { if (alive)
-            setFailed(true); }); return () => { alive = false; }; }, [id, visible]);
-    return <span ref={node} className={`${styles.asset} ${className}`} data-contain={contain || undefined}>{id && source?.id === id && !failed ? <img src={source.url} alt={alt} loading={priority ? 'eager' : 'lazy'} decoding="async" onLoad={e => onLoad?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={() => setFailed(true)}/> : <span className={styles.assetFallback} aria-label={alt || undefined}>{failed ? <ImageOff size={22} strokeWidth={1}/> : alt?.slice(0, 1)}</span>}</span>;
+            setFailed(true); }); return () => { alive = false; }; }, [id, visible, revision]);
+    return <span ref={node} className={`${styles.asset} ${className}`} data-contain={contain || undefined}>{id && source?.id === id && !failed ? <img key={source.revision} src={source.url} alt={alt} loading={priority ? 'eager' : 'lazy'} decoding="async" onLoad={e => onLoad?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={() => setFailed(true)}/> : <span className={styles.assetFallback} aria-label={alt || undefined}>{failed ? <ImageOff size={22} strokeWidth={1}/> : alt?.slice(0, 1)}</span>}</span>;
 });
 export function useWorldData() { const [data, setData] = useState(loadWorldData); useEffect(() => { const update = () => setData(loadWorldData()); window.addEventListener(WORLD_EVENT, update); return () => window.removeEventListener(WORLD_EVENT, update); }, []); return data; }
 export function WorldHeader({ title, onBack, children }: {

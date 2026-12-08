@@ -2,26 +2,26 @@
 name: 世界界面
 description: 沿用既有世界界面，以语义颜色支持独立明暗外观。
 colors:
-  world-light-bg: "#fafaf8"
-  world-light-surface: "#fff"
-  world-light-ink: "#242624"
-  world-light-muted: "#6c716d"
-  world-light-line: "#dfe3de"
-  world-light-accent: "#51685b"
-  world-light-soft: "#edf1ec"
-  world-light-overlay: "#fffffff0"
-  world-light-selection: "#d8e3d9"
-  world-light-scrollbar: "#b4beb5"
-  world-dark-bg: "#171c19"
-  world-dark-surface: "#222a25"
-  world-dark-ink: "#edf1ec"
-  world-dark-muted: "#b3bfb5"
-  world-dark-line: "#435047"
-  world-dark-accent: "#b4cdbb"
-  world-dark-soft: "#2c3830"
-  world-dark-overlay: "#222a25f2"
-  world-dark-selection: "#435c4a"
-  world-dark-scrollbar: "#65796b"
+  world-light-bg: "#eef2f5"
+  world-light-surface: "#fcfdfe"
+  world-light-ink: "#25343d"
+  world-light-muted: "#5e6e78"
+  world-light-line: "#e2e8ec"
+  world-light-accent: "#426d82"
+  world-light-soft: "#e4ebef"
+  world-light-overlay: "#fcfdfeeb"
+  world-light-selection: "#d8e7ee"
+  world-light-scrollbar: "#aebdc5"
+  world-dark-bg: "#161d21"
+  world-dark-surface: "#263136"
+  world-dark-ink: "#f0f4f5"
+  world-dark-muted: "#a3b0b7"
+  world-dark-line: "#3a474d"
+  world-dark-accent: "#a8c9d6"
+  world-dark-soft: "#303e45"
+  world-dark-overlay: "#263136ed"
+  world-dark-selection: "#3a505b"
+  world-dark-scrollbar: "#627881"
 typography:
   body:
     fontFamily: "var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif)"
@@ -68,7 +68,7 @@ components:
 
 仅适用于 components/world 与世界模式的漫卷播放器；下文明确列出的设置及聊天入口调整是本次批准的局部约定，不改变其余应用的视觉系统。
 
-沿用现有暖灰、墨色、青灰强调的克制界面，通过分组列表、横线与留白组织信息，不增加层层卡片。世界支持持久化的全局亮色／暗色外观，见面对白和原生状态抽屉保留独立的明暗选择。
+使用冷灰底色和青灰强调色，通过 iOS 分组列表、细分割线与留白组织信息。角色页以背景和立绘为主体，控件采用轻量玻璃浮层。世界支持持久化的全局亮色／暗色外观，见面对白和原生状态抽屉保留独立的明暗选择。
 
 ## Colors
 
@@ -90,13 +90,13 @@ components:
 
 ## Layout
 
-地图独占画布，浮动工具与底部动态面板不阻挡地图定位；设置使用全页、可滚动内容。状态卡为明确的三个数据单元。见面状态抽屉与对白同宽向下，四角操作留出安全区域。
+地图独占画布，浮动工具与底部动态面板不阻挡地图定位；设置首页按通用、世界与角色、叙事与服务分组，复杂选项进入独立详情。角色页状态栏收纳时约 42px，展开与收纳都覆盖在场景上。见面状态抽屉与对白同宽向下，四角操作留出安全区域。
 
 首页地图／角色为大面积可自定配图的入口，点击以卡片中心为轴整体翻转（180°），再进入内容，不做侧边铰链翻页。
 
 ## Elevation & Depth
 
-以分组、横线、留白与主题表面色组织层次。保留既有图片遮罩和角色激活态细微光晕，图片内文字以浅色和原有暗色遮罩保证可读性。
+以分组、横线、留白与主题表面色组织层次。状态栏和工具栏使用半透明主题表面、细边缘和 18px 背景模糊。WebView 缺少模糊支持时使用主题浮层颜色。保留既有图片遮罩和角色激活态细微光晕，图片内文字以浅色和原有暗色遮罩保证可读性。
 
 ## Shapes
 
@@ -146,6 +146,6 @@ components:
 - 单人见面续接原角色漫卷章节，当前场景与状态进入下一轮提示词；旧独立世界存档保留。多人会面仍按参与组合保存。
 - 反查岗操作记录入口位于隐藏思维链下方，打开独立记录页。清空线上／线下记录先选择最近7天、最近30天或全部，再确认；“最近”明确表示删除时间段以内，保留更早内容。
 
-- 对白播放按钮复用漫卷原组件与 26px 圆形形式；立绘布局优先读取资源库每张立绘的 layout，世界设置直接编辑同一布局，不再维护独立位置。旧世界布局仅在资源未设置时回退。
+- 对白播放按钮复用漫卷原组件与 26px 圆形形式。立绘工作室按角色与立绘 ID 保存角色页、见面和漫卷剧情的构图。保留资源库既有构图作为兼容默认值。位置调整和互动预览采用当前世界界面的宽高比，触摸区域以原图坐标保存。
 
-- 旧章节与地图地标按名称引用场景或立绘时，资源管理须阻止移除仍在使用的条目；不能只检查图片 ID。
+- 旧章节和地图地标按名称引用场景，资源管理保护这些场景条目。立绘删除检查当前世界的立绘关联，历史章节及其版本保留原文，并在播放时按可用立绘回退。共享图片按资产 ID 保留。

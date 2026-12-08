@@ -5,6 +5,7 @@
 import { hasVnAssetReference } from "./vn-asset-references";
 import { saveThemeAssetFromBlob, deleteThemeAsset, getThemeAssetMap } from "./theme-storage";
 import { kvGet, kvSet, registerKvMigration, isKvHydrated } from "./kv-db";
+import { loadWorldData } from "./world-storage";
 
 export const VN_ASSETS_UPDATED_EVENT = 'vn-assets-updated';
 const SCENES_KEY = "ai_phone_vn_scenes_v1";
@@ -66,22 +67,22 @@ function writeSprites(sprites: VnSpriteAsset[]): void {
   window.dispatchEvent(new Event(VN_ASSETS_UPDATED_EVENT));
 }
 
-/** VN chapters and map pins reference names, rather than the binary asset ID. */
-async function assertNamedResourceUnused(kind: 'scene' | 'sprite', name: string): Promise<void> {
+/** VN chapters and map pins reference scenes by name. */
+async function assertNamedSceneUnused(name: string) {
   if (!isKvHydrated()) throw new Error('本地资源仍在加载，请稍后再试');
   const vn = await import('./vn-storage');
   await vn.hydrateVnStorage();
   if (!vn.isVnStorageHydrated()) throw new Error('章节数据尚未加载完成，暂不能删除资源');
   const { parseVnResponse } = await import('./vn-parser');
-  for (const session of vn.loadVnSessions()) for (const message of vn.loadVnMessages(session.id)) {
+  const sessions = vn.loadVnSessions();
+  for (const session of sessions) for (const message of vn.loadVnMessages(session.id)) {
     for (const content of [message.rawContent, ...(message.variants || []).map(v => v.rawContent)]) {
-      if (parseVnResponse(content).frames.some(frame => kind === 'scene' ? frame.bg === name : frame.sprite === name || frame.sprite?.split('/').pop() === name.split('/').pop())) throw new Error('已有漫卷章节仍在使用这项资源，请保留；可另外添加新图片。');
+      if (parseVnResponse(content).frames.some(frame => frame.bg === name)) throw new Error('已有漫卷章节仍在使用这项资源，请保留；可另外添加新图片。');
     }
   }
-  if (kind === 'scene') {
-    const { loadVnMaps } = await import('./vn-map-storage');
-    if (loadVnMaps().some(map => map.pins.some(pin => pin.sceneName === name))) throw new Error('地图地标仍在使用这个场景，请先更改地标关联。');
-  }
+  const { loadVnMaps } = await import('./vn-map-storage');
+  if (loadVnMaps().some(map => map.pins.some(pin => pin.sceneName === name))) throw new Error('地图地标仍在使用这个场景，请先更改地标关联。');
+  return sessions;
 }
 
 // ── Scene CRUD ──
@@ -111,11 +112,16 @@ export async function deleteVnScene(id: string): Promise<void> {
   const idx = scenes.findIndex((s) => s.id === id);
   if (idx === -1) return;
   const removed = scenes[idx];
-  await assertNamedResourceUnused('scene', removed.name);
+  const sessions = await assertNamedSceneUnused(removed.name);
   const fresh = readScenes();
   const current = fresh.find(scene => scene.id === id);
   if (!current) return;
   if (current.name !== removed.name || current.assetId !== removed.assetId) throw new Error('资源已变化，请重新选择后再删除');
+  const world = loadWorldData();
+  if (world.looks.some(look => look.sceneId === id) || world.roles.some(role => role.sceneId === id) ||
+    sessions.some(session => session.worldContext?.sceneId === id || session.meetingContext?.sceneId === id)) {
+    throw new Error('世界角色或见面仍在使用这个场景，请先更改关联。');
+  }
   writeScenes(fresh.filter(scene => scene.id !== id));
   if (!hasVnAssetReference(removed.assetId)) await deleteThemeAsset(removed.assetId);
 }
@@ -143,16 +149,16 @@ export async function addVnSprite(characterId: string, key: string, blob: Blob):
 }
 
 export async function deleteVnSprite(id: string): Promise<void> {
+  if (!isKvHydrated()) throw new Error('本地资源仍在加载，请稍后再试');
   const sprites = readSprites();
-  const idx = sprites.findIndex((s) => s.id === id);
-  if (idx === -1) return;
-  const removed = sprites[idx];
-  await assertNamedResourceUnused('sprite', removed.key);
-  const fresh = readSprites();
-  const current = fresh.find(sprite => sprite.id === id);
-  if (!current) return;
-  if (current.key !== removed.key || current.assetId !== removed.assetId) throw new Error('资源已变化，请重新选择后再删除');
-  writeSprites(fresh.filter(sprite => sprite.id !== id));
+  const removed = sprites.find(sprite => sprite.id === id);
+  if (!removed) return;
+  const world = loadWorldData();
+  if (world.looks.some(look => look.spriteId === id || Object.values(look.moodSprites || {}).includes(id)) ||
+    world.roles.some(role => role.spriteId === id)) {
+    throw new Error('世界角色仍在使用这张立绘，请先更改关联。');
+  }
+  writeSprites(sprites.filter(sprite => sprite.id !== id));
   if (!hasVnAssetReference(removed.assetId)) await deleteThemeAsset(removed.assetId);
 }
 

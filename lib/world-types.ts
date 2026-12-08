@@ -34,6 +34,7 @@ export type TouchPart = {
         y: number;
     }[];
 };
+export type WorldPortraitLayout = { x: number; y: number; scale: number };
 export type WorldRoleLook = {
     characterId: string;
     spriteId?: string;
@@ -41,7 +42,9 @@ export type WorldRoleLook = {
     scale: number;
     x: number;
     y: number;
-    portraitLayouts?: Record<string, { x: number; y: number; scale: number }>;
+    portraitLayouts?: Record<string, WorldPortraitLayout>;
+    meetingPortraitLayouts?: Record<string, WorldPortraitLayout>;
+    storyPortraitLayouts?: Record<string, WorldPortraitLayout>;
     moodSprites: Record<string, string>;
     parts: Record<string, TouchPart[]>;
     cooldown: number;
@@ -86,6 +89,7 @@ export type WorldPreferences = {
     mapHeroAssetId?: string;
     roleHeroAssetId?: string;
     roleCard: 'avatar' | 'sprite';
+    roleStatusExpanded?: boolean;
     lastWorldId?: string;
     apiId?: string;
     presetId?: string;

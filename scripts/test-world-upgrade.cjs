@@ -37,8 +37,47 @@ await check('calendar and other arbitrary resource references protect shared bin
 await check('gallery delete unlinks only selected entry and retains calendar/shared image',async()=>{const item=world.addWorldGallery({assetId:'calendar-protected',kind:'cg',name:'Keep',prompt:''});kv.set('calendar-test','theme-asset://calendar-protected');await world.deleteWorldGalleryImage(item.id);assert.equal(world.loadWorldGallery().some(i=>i.id===item.id),false);assert.equal(deleted.includes('calendar-protected'),false);kv.delete('calendar-test');const own=world.addWorldGallery({assetId:'unshared-image',kind:'cg',name:'Free',prompt:''});await world.deleteWorldGalleryImage(own.id);assert.ok(deleted.includes('unshared-image'));});
 await check('zoom and pan map display points back to unchanged original coordinates',()=>{const view={zoom:3,x:37,y:-41},fit=touch.touchViewRect(390,500,400,800,view),rect={left:12,top:20,width:390,height:500};const p=touch.touchViewPoint(12+fit.x+fit.w*.3,20+fit.y+fit.h*.7,rect,400,800,view);assert.ok(Math.abs(p.x-.3)<1e-10&&Math.abs(p.y-.7)<1e-10);});
 await check('eye-mouth calibration clips masks to opaque pixels and retains editable RLE',()=>{const alpha=new Uint8Array(100*200).fill(255);alpha.fill(0,0,100);const mask=touch.deriveTouchMask(100,200,alpha,{x:.5,y:.18},{x:.5,y:.24}),cells=touch.decodeTouchCells(mask.rle,20000);assert.equal(touch.hitWorldTouch(mask,cells,.5,.24),'嘴唇');assert.ok(mask.parts.some(p=>p.name==='腿'));assert.equal(cells[10],0);assert.throws(()=>touch.deriveTouchMask(100,200,alpha,{x:.5,y:.3},{x:.5,y:.2}));});
-const assetModule=load('lib/vn-asset-storage.ts',{'./kv-db':db,'./vn-asset-references':refs,'./theme-storage':{},'./vn-storage':vn,'./vn-parser':parser,'./vn-map-storage':maps});
-await check('named scene and sprite references in chapters block destructive resource removal',async()=>{const sprite=assetModule.addVnSpriteReference('a','A/微笑','named-sprite'),scene=assetModule.addVnSceneReference('a','Cafe','named-scene');vn.pushVnMessage({sessionId:meet.id,chapterIndex:0,role:'assistant',rawContent:'<content><scene bg="Cafe" sprite="A/微笑">A|"hello"</scene></content>'});await assert.rejects(()=>assetModule.deleteVnSprite(sprite.id),/章节仍在使用/);await assert.rejects(()=>assetModule.deleteVnScene(scene.id),/章节仍在使用/);assert.ok(assetModule.loadVnSprites('a').some(s=>s.id===sprite.id));assert.ok(assetModule.loadVnScenes('a').some(s=>s.id===scene.id));});
+const assetModule=load('lib/vn-asset-storage.ts',{'./kv-db':db,'./vn-asset-references':refs,'./theme-storage':{deleteThemeAsset:async id=>deleted.push(id)},'./vn-storage':vn,'./vn-parser':parser,'./vn-map-storage':maps,'./world-storage':world});
+await check('sprites can be deleted across current and historical chapter versions while scenes and shared images stay protected',async()=>{
+  const sprite=assetModule.addVnSpriteReference('a','A/微笑','named-sprite');
+  const alternate=assetModule.addVnSpriteReference('a','旧差分','variant-sprite');
+  const sameName=assetModule.addVnSpriteReference('b','B/微笑','same-name-sprite');
+  const scene=assetModule.addVnSceneReference('a','Cafe','named-scene');
+  kv.set('calendar-test','theme-asset://variant-sprite');
+  const message=vn.pushVnMessage({sessionId:meet.id,chapterIndex:0,role:'assistant',
+    rawContent:'<content><scene bg="Cafe" sprite="A/微笑">A|"hello"</scene></content>',
+    variants:[{id:'alternate',createdAt:'2026-12-01T12:00:00Z',rawContent:'<content><scene sprite="旧差分">A|"earlier"</scene></content>'}]});
+  const original=JSON.stringify(vn.loadVnMessages(meet.id).find(item=>item.id===message.id));
+  hydrated=false;
+  await assert.rejects(()=>assetModule.deleteVnSprite(sprite.id),/本地资源仍在加载/);
+  hydrated=true;
+  await assetModule.deleteVnSprite(sprite.id);
+  await assetModule.deleteVnSprite(alternate.id);
+  await assetModule.deleteVnSprite(sameName.id);
+  await assert.rejects(()=>assetModule.deleteVnScene(scene.id),/章节仍在使用/);
+  assert.ok(!assetModule.loadVnSprites().some(s=>[sprite.id,alternate.id,sameName.id].includes(s.id)));
+  assert.ok(assetModule.loadVnScenes('a').some(s=>s.id===scene.id));
+  assert.equal(JSON.stringify(vn.loadVnMessages(meet.id).find(item=>item.id===message.id)),original);
+  assert.ok(deleted.includes('named-sprite'));
+  assert.ok(!deleted.includes('variant-sprite'));
+  kv.delete('calendar-test');
+});
+await check('legacy portrait placement survives and independently saved surfaces override by sprite ID',()=>{
+  const look={...world.getWorldLook('a'),x:46,portraitLayouts:{a:{x:57,y:100,scale:118}},meetingPortraitLayouts:{a:{x:61,y:104,scale:105}},storyPortraitLayouts:{b:{x:43,y:98,scale:92}}};
+  assert.equal(world.getWorldPortraitLayout(look,{id:'a',layout:{x:52}}).x,57);
+  assert.equal(world.getWorldScenePortraitLayout(look,{id:'a',layout:{x:52}},'meeting').x,61);
+  assert.equal(world.getWorldScenePortraitLayout(look,{id:'a',layout:{x:52}},'story').x,52);
+  assert.equal(world.getWorldScenePortraitLayout(look,{id:'a'},'story').scale,118);
+  assert.equal(world.getWorldScenePortraitLayout(look,{id:'b'},'story').x,43);
+  assert.equal(world.getWorldScenePortraitLayout(look,{id:'b'},'meeting',{layout:{x:49}}).x,49);
+});
+await check('World references protect shared scene and sprite metadata after chapter checks',async()=>{
+  const sprite=assetModule.addVnSpriteReference('a','Test world expression','held-sprite');
+  const scene=assetModule.addVnSceneReference('a','Test world background','held-scene');
+  world.saveWorldLook({...world.getWorldLook('a'),sceneId:scene.id,moodSprites:{happy:sprite.id}});
+  await assert.rejects(()=>assetModule.deleteVnSprite(sprite.id),/世界角色仍在使用/);
+  await assert.rejects(()=>assetModule.deleteVnScene(scene.id),/世界角色或见面仍在使用/);
+});
 let engineSprites=[],calls=0,respond;const engine=load('lib/world-engine.ts',{'./calendar-utils':{getWeekStartIso:()=> '2026-11-30'},'./calendar-storage':{buildChatCalendarContext:()=> '当前行程：图书馆学习',formatCalendarScheduleForPrompt:()=> '10:00–12:00 图书馆'},'./calendar-day-storage':{loadCalendarDayRecordsInRange:()=>[{date:'2026-12-02',experiences:[{title:'上课'}]}]},'./chat-storage':{loadChatSessions:()=>[],loadChatMessages:()=>[]},'./api-helpers':{simpleLLMCall:async(_api,messages)=>{assert.equal(messages.at(-1).role,'user');assert.ok(messages.at(-1).content.includes('图书馆学习'));calls++;return new Promise(r=>respond=r)}},'./settings-storage':{loadApiConfigs:()=>[{id:'api'}],loadBindingConfig:()=>({}),resolveBinding:()=>({apiConfigId:'api'}),resolveUserIdentity:()=>({name:'User'})},'./character-storage':{loadCharacters:()=>[{id:'a',name:'A',persona:'persona'},{id:'b',name:'B',persona:'persona'}]},'./memory-storage':{loadMemoryConfig:()=>({})},'./memory-service':{retrieveCoreMemoriesForPrompt:async()=>[],retrieveMemoriesForPrompt:async()=>[]},'./world-storage':world,'./vn-asset-storage':{loadVnScenes:()=>[],loadVnSprites:()=>engineSprites,findSpriteAsset:assetModule.findSpriteAsset},'./vn-storage':vn,'./vn-parser':parser,'jsonrepair':require('jsonrepair')});
 await check('importing world engine does not call APIs or register timers',()=>assert.equal(calls,0));
 await check('invalid map/pin responses never mutate state',()=>{assert.throws(()=>engine.normalizeWorldActivity({mapId:'bad',activity:'x'},w,world.getWorldRole(w.id,'a')));assert.throws(()=>engine.normalizeWorldActivity({mapId:root.id,pinId:'bad',activity:'x'},w,world.getWorldRole(w.id,'a')));assert.equal(engine.normalizeWorldCard({text:'fine',value:500},{text:'old'}).value,100);});

@@ -1,6 +1,6 @@
 import { kvGet, kvSet, isKvHydrated, registerKvMigration } from './kv-db';
 import { loadVnMaps } from './vn-map-storage';
-import type { WorldActivity, WorldData, WorldDefinition, WorldGalleryImage, WorldMeetingContext, WorldReport, WorldRoleLook, WorldRoleState } from './world-types';
+import type { WorldActivity, WorldData, WorldDefinition, WorldGalleryImage, WorldMeetingContext, WorldPortraitLayout, WorldReport, WorldRoleLook, WorldRoleState } from './world-types';
 export const WORLD_EVENT = 'float-world-updated';
 const KEY = 'ai_phone_world_v1', GALLERY = 'ai_phone_world_gallery_v1', ACTIVITY = 'ai_phone_world_activity_v1', REPORTS = 'ai_phone_world_reports_v1';
 [KEY, GALLERY, ACTIVITY, REPORTS].forEach(registerKvMigration);
@@ -111,6 +111,22 @@ export function getWorldPortraitLayout(look: WorldRoleLook, sprite: { id: string
         x: sprite.layout?.x ?? look.x,
         y: sprite.layout?.y ?? look.y,
         scale: sprite.layout?.scale ?? look.scale,
+    };
+}
+export function getWorldScenePortraitLayout(
+    look: WorldRoleLook,
+    sprite: { id: string; layout?: Partial<WorldPortraitLayout> },
+    surface: 'meeting' | 'story',
+    defaultSprite?: { layout?: Partial<WorldPortraitLayout> },
+): WorldPortraitLayout {
+    const override = (surface === 'meeting' ? look.meetingPortraitLayouts : look.storyPortraitLayouts)?.[sprite.id];
+    if (override) return override;
+    const legacy = surface === 'meeting' || defaultSprite ? look : { x: 50, y: 100, scale: 100 };
+    const world = look.portraitLayouts?.[sprite.id];
+    return {
+        x: sprite.layout?.x ?? defaultSprite?.layout?.x ?? world?.x ?? legacy.x,
+        y: sprite.layout?.y ?? defaultSprite?.layout?.y ?? world?.y ?? legacy.y,
+        scale: sprite.layout?.scale ?? defaultSprite?.layout?.scale ?? world?.scale ?? legacy.scale,
     };
 }
 export function saveWorldLook(look: WorldRoleLook) { const d = loadWorldData(); saveWorldData({ ...d, looks: [...d.looks.filter(l => l.characterId !== look.characterId), look] }, { characterIds: [look.characterId], kind: 'look' }); }
