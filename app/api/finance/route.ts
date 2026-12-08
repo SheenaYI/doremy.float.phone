@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         const data = await history.json();
         const candles = parseTencentCandles(data?.data?.[symbol]?.day);
         if (!candles.length) throw new Error("暂无有效日线");
-        return Response.json({ candles }, { headers: cacheHeaders });
+        return Response.json({ candles }, { headers: { "Cache-Control": "no-store" } });
     } catch {
         return Response.json({ error: "腾讯证券行情暂不可用，请稍后刷新" }, { status: 502, headers: { "Cache-Control": "no-store" } });
     }

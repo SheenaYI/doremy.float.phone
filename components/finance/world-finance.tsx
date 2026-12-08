@@ -18,7 +18,7 @@ import type { WorldDefinition } from "@/lib/world-types";
 import { FinanceCandleChart, FinanceSheet } from "./finance-ui";
 import styles from "./finance.module.css";
 
-export type EnterpriseFocus = { worldId: string; characterId: string };
+export type EnterpriseFocus = { worldId: string; characterId: string; id?: string };
 
 const coverDefault = "/images/finance/world-headquarters.jpg";
 const formatNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
@@ -37,8 +37,9 @@ export default function WorldFinance({ mode, focus, onMarket, onCompany, onWorld
     const [worldData, setWorldData] = useState(loadWorldData);
     const [worldChoice, setWorldChoice] = useState(focus?.worldId ?? worldData.prefs.lastWorldId);
     const [roleChoice, setRoleChoice] = useState(focus?.characterId);
+    const [companyChoice, setCompanyChoice] = useState(focus?.id);
     const [, setRevision] = useState(0);
-    const [editor, setEditor] = useState<"profile" | "event" | null>(null);
+    const [editor, setEditor] = useState<"profile" | "new" | "event" | null>(null);
     const [error, setError] = useState("");
     const [notice, setNotice] = useState("");
     const [busy, setBusy] = useState(false);
@@ -68,7 +69,8 @@ export default function WorldFinance({ mode, focus, onMarket, onCompany, onWorld
     const archivedRole = !!roleChoice && companies.some(item => item.characterId === roleChoice) && !characters.some(item => item.id === roleChoice);
     const character = archivedRole ? allCharacters.find(item => item.id === roleChoice) ?? { id: roleChoice, name: "已移除角色" }
         : characters.find(item => item.id === roleChoice) ?? characters[0];
-    const company = companies.find(item => item.characterId === character?.id);
+    const owned = companies.filter(item => item.characterId === character?.id);
+    const company = owned.find(item => item.id === companyChoice) ?? owned[0];
     const clock = world ? worldTime(world).getTime() : 0;
     const day = world ? marketDay(clock) : "";
     const current = company && day ? companySnapshot(company, day, clock) : null;
@@ -76,6 +78,7 @@ export default function WorldFinance({ mode, focus, onMarket, onCompany, onWorld
     function selectWorld(id: string) {
         setWorldChoice(id);
         setRoleChoice(undefined);
+        setCompanyChoice(undefined);
         setEditor(null);
         setError("");
         setNotice("");
@@ -108,8 +111,11 @@ export default function WorldFinance({ mode, focus, onMarket, onCompany, onWorld
                 {worldData.worlds.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select></label>
             {mode === "enterprise" && (characters.length > 0 || archivedRole) && <label>角色<select value={character?.id} onChange={event => {
-                setRoleChoice(event.target.value); setEditor(null); setError(""); setNotice("");
+                setRoleChoice(event.target.value); setCompanyChoice(undefined); setEditor(null); setError(""); setNotice("");
             }}>{archivedRole && <option value={roleChoice}>{character?.name}（已归档）</option>}{characters.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+            {mode === "enterprise" && owned.length > 1 && <label>企业<select value={company?.id} onChange={event => {
+                setCompanyChoice(event.target.value); setEditor(null); setError(""); setNotice("");
+            }}>{owned.map(item => <option key={item.id} value={item.id}>{item.profile.name}</option>)}</select></label>}
         </div>}
         {world && <p className={styles.caption}>世界日期 {day} · {world.clock === "story" ? "剧情时钟" : "现实时间映射"}</p>}
         {unavailable ? <p role="alert" className={styles.error}>企业档案无法读取，请检查本机备份。</p> :
@@ -133,7 +139,7 @@ export default function WorldFinance({ mode, focus, onMarket, onCompany, onWorld
                 <Building2 size={24} aria-hidden="true"/>
                 <h2>{character.name}的企业档案</h2>
                 <p className={styles.caption}>可以从角色设定和世界剧情拟稿，再确认公司资料、股权与财务基线。</p>
-                <button type="button" className={styles.primary} onClick={() => setEditor("profile")}><Plus size={15}/> 建立企业档案</button>
+                <button type="button" className={styles.primary} onClick={() => setEditor("new")}><Plus size={15}/> 建立企业档案</button>
             </div> : <>
                 <div className={styles.companyHero}>
                     <img src={company.cover || coverDefault} alt="企业档案封面"/>
@@ -141,6 +147,7 @@ export default function WorldFinance({ mode, focus, onMarket, onCompany, onWorld
                         <h2>{company.profile.name}</h2><p>{company.profile.industry} · 关联角色 {character.name}</p></div>
                 </div>
                 <div className={styles.companyActions}>
+                    <button type="button" className={styles.secondary} disabled={archivedRole} onClick={() => setEditor("new")}><Plus size={15}/> 新建企业</button>
                     <button type="button" className={styles.secondary} disabled={archivedRole} onClick={() => setEditor("profile")}>编辑档案</button>
                     <button type="button" className={styles.secondary} disabled={busy} onClick={() => coverInput.current?.click()}><ImagePlus size={15}/> 更换封面</button>
                     <input ref={coverInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => {
@@ -196,8 +203,8 @@ export default function WorldFinance({ mode, focus, onMarket, onCompany, onWorld
                 })}
             </>}
         <div aria-live="polite" className={styles.notice}>{error || notice}</div>
-        {editor === "profile" && world && character && <ProfileEditor key={world.id + character.id} world={world} character={character}
-            company={company} onClose={() => setEditor(null)} />}
+        {(editor === "profile" || editor === "new") && world && character && <ProfileEditor key={editor + (company?.id ?? character.id)} world={world} character={character}
+            company={editor === "profile" ? company : undefined} onSaved={setCompanyChoice} onClose={() => setEditor(null)} />}
         {editor === "event" && world && company && <EventEditor key={company.id} world={world} company={company} onClose={() => setEditor(null)} />}
     </section>;
 }
@@ -243,8 +250,8 @@ function useCompanyEditor(onClose: () => void) {
         cancel: () => { job.current?.abort(); job.current = null; setBusy(""); } };
 }
 
-function ProfileEditor({ world, character, company, onClose }: {
-    world: WorldDefinition; character: { id: string; name: string }; company?: WorldCompany; onClose: () => void;
+function ProfileEditor({ world, character, company, onSaved, onClose }: {
+    world: WorldDefinition; character: { id: string; name: string }; company?: WorldCompany; onSaved: (id?: string) => void; onClose: () => void;
 }) {
     const [form, setForm] = useState(() => profileDraft(dateOf(world), character.name, company?.profile));
     const [brief, setBrief] = useState("");
@@ -270,7 +277,8 @@ function ProfileEditor({ world, character, company, onClose }: {
                 if (extra.length || !percent?.trim()) throw Error("股权格式为「股东名称 | 持股百分比」，每行一位。");
                 return { holder, percent: Number(percent.trim().replace(/%$/, "")) };
             });
-            await saveWorldCompany(world.id, character.id, { ...form, businesses, equity });
+            const companies = await saveWorldCompany(world.id, character.id, { ...form, businesses, equity }, company?.id ?? null);
+            onSaved(company?.id ?? companies.at(-1)?.id);
             onClose();
         });
     }

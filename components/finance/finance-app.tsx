@@ -76,6 +76,7 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, onWorld, i
             const response = await fetch("/api/finance", { cache: "no-store", signal: request.signal });
             if (!response.ok) throw new Error();
             const next: MarketBoard = await response.json();
+            if (!Array.isArray(next?.quotes)) throw new Error("行情响应无效");
             if (!request.signal.aborted) {
                 setBoard(next);
                 setMarketError("");
@@ -201,7 +202,7 @@ export default function FinanceApp({ onClose, onWallet, onCheckPhone, onWorld, i
                 <button type="button" aria-pressed={marketSource === "world"} onClick={() => setMarketSource("world")}>世界市场</button>
             </div>}
             {tab === "enterprise" || worldMarket ? <WorldFinance
-                key={tab + (enterpriseFocus?.worldId ?? "") + (enterpriseFocus?.characterId ?? "")}
+                key={tab + (enterpriseFocus?.worldId ?? "") + (enterpriseFocus?.characterId ?? "") + (enterpriseFocus?.id ?? "")}
                 mode={worldMarket ? "market" : "enterprise"} focus={enterpriseFocus} onWorld={onWorld}
                 onMarket={selection => { setEnterpriseFocus(selection); setMarketSource("world"); showTab("market"); }}
                 onCompany={selection => { setEnterpriseFocus(selection); showTab("enterprise"); }}
@@ -345,9 +346,10 @@ function DailyChart({ symbol }: { symbol: string }) {
 
     useEffect(() => {
         const request = new AbortController();
-        fetch("/api/finance?symbol=" + symbol, { signal: request.signal }).then(async response => {
+        fetch("/api/finance?symbol=" + symbol, { cache: "no-store", signal: request.signal }).then(async response => {
             if (!response.ok) throw new Error();
             const result = await response.json();
+            if (!Array.isArray(result?.candles) || !result.candles.length) throw new Error("日线响应无效");
             if (!request.signal.aborted) setCandles(result.candles);
         }).catch(() => { if (!request.signal.aborted) setFailed(true); });
         return () => request.abort();

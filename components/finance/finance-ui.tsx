@@ -19,7 +19,7 @@ export function FinanceCandleChart({ candles, world = false, emptyText = "暂无
     candles: Candle[]; world?: boolean; emptyText?: string;
 }) {
     const [range, setRange] = useState(world ? 30 : 22);
-    const bars = candles.slice(-range);
+    const bars = Array.isArray(candles) ? candles.slice(-range) : [];
     const peak = Math.max(...bars.map(bar => bar.high));
     const bottom = Math.min(...bars.map(bar => bar.low));
     const highestVolume = Math.max(1, ...bars.map(bar => bar.volume));

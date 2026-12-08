@@ -109,6 +109,16 @@ await assert.rejects(storage.recordCompanyEvent(company.id, { id: "uncommitted",
 assert.equal(storage.loadWorldCompanies()[0].events.length, 1);
 fail = false;
 
+const second = (await storage.saveWorldCompany("w", "role", { ...profile, name: "第二家企业" }, null)).at(-1);
+assert.notEqual(second.id, company.id);
+assert.equal(second.events.length, 0);
+await storage.recordCompanyEvent(second.id, { id: "second-impact", effectiveOn: "2026-12-08", impact, origin: "manual" });
+await storage.saveWorldCompany("w", "role", { ...profile, name: "第二家企业新名称" }, second.id);
+assert.equal(storage.loadWorldCompanies().find(item => item.id === company.id).profile.name, "雾港集团");
+assert.equal(storage.loadWorldCompanies().find(item => item.id === second.id).profile.name, "第二家企业新名称");
+assert.equal(storage.loadWorldCompanies().find(item => item.id === second.id).events.length, 1);
+await assert.rejects(storage.saveWorldCompany("other", "role", profile, second.id), /找不到/);
+
 const calls = [];
 const ai = load("lib/world-company-ai.ts", {
     "./world-company": model, "./world-storage": worldStore, "./finance-market": market,

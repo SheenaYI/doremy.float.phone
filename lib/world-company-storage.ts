@@ -30,12 +30,13 @@ async function changeCompanies(update: (companies: WorldCompany[]) => WorldCompa
     return read(raw);
 }
 
-export function saveWorldCompany(worldId: string, characterId: string, input: unknown) {
+export function saveWorldCompany(worldId: string, characterId: string, input: unknown, companyId?: string | null) {
     const profile = validateCompanyProfile(input);
     return changeCompanies(companies => {
         const world = loadWorldData().worlds.find(item => item.id === worldId);
         if (!world?.characterIds.includes(characterId)) throw Error("角色须属于所选世界。");
-        const existing = companies.find(item => item.worldId === worldId && item.characterId === characterId);
+        const existing = companies.find(item => (companyId === undefined || item.id === companyId) && item.worldId === worldId && item.characterId === characterId);
+        if (companyId && !existing) throw Error("找不到这份企业档案。");
         if (!existing) return [...companies, { id: crypto.randomUUID(), worldId, characterId, profile, events: [] }];
         if (existing.events.length) {
             const { startedOn, listed, sharesWan, valuationWan, revenueWan, costsWan, cashWan, debtWan } = existing.profile;

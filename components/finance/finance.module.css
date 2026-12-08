@@ -53,6 +53,10 @@
 }
 
 .header {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    direction: ltr;
+    text-align: center;
     min-height: 56px;
     padding: var(--page-header-safe-top, env(safe-area-inset-top, 0px)) 12px 0;
     font-size: 11px;
@@ -80,7 +84,7 @@
     background: transparent;
 }
 
-button.iconButton { border: 1px solid var(--fin-line); color: var(--fin-gold); }
+.header button, button.iconButton { border: 1px solid var(--fin-line); color: var(--fin-gold); }
 .content {
     flex: 1;
     min-height: 0;
@@ -359,3 +363,11 @@ button.primary { color: var(--fin-button-ink); background: var(--fin-button); bo
 .companyForm { margin:0; padding:0; min-width:0; border:0; display:grid; gap:9px; }
 .companyForm .companyCheck { display:flex; align-items:center; flex-direction:row; gap:6px; min-height:39px; }
 .companyCheck input { accent-color:var(--fin-gold); }
+
+button.stockRow, .companyEvent summary, .nav button {
+    border: 1px solid var(--fin-line);
+    border-radius: 8px;
+}
+button.stockRow, .companyEvent summary { padding-inline: 10px; }
+button.stockRow { margin-block-end: 5px; }
+.nav button[aria-pressed="true"] { border-color: var(--fin-gold); }
