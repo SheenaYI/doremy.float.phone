@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
-import { loadVnMessagesForChapter, saveVnMessageRevision } from '@/lib/vn-storage';
+import { loadVnMessages, loadVnMessagesForChapter, saveVnMessageRevision } from '@/lib/vn-storage';
 import { generateVnCompletion } from '@/lib/vn-engine';
 import { parseVnResponse } from '@/lib/vn-parser';
 import type { VnVariant } from '@/lib/vn-types';
@@ -19,7 +19,7 @@ export function VnRoundReview({ characterId, sessionId, chapterIndex, onClose, o
   const [error, setError] = useState('');
   const version = versions.find(v => v.id === selected);
   const parsed = useMemo(() => version ? parseVnResponse(version.rawContent) : null, [version]);
-  const latest = target && messages[messages.length - 1]?.id === target.id;
+  const latest = target && messages.at(-1)?.id === target.id && loadVnMessages(sessionId).at(-1)?.id === target.id;
   return <div className="vn-history-overlay" onClick={() => { if (!busy) onClose(); }}><section className="vn-tool-panel vn-round-review" role="dialog" aria-modal="true" aria-label="本轮回顾" onClick={e => e.stopPropagation()}>
     <header><h2>本轮回顾</h2>{onHistory&&<button type="button" disabled={busy} onClick={onHistory}>本章记录</button>}<button type="button" disabled={busy} onClick={onClose} aria-label="关闭本轮回顾"><X size={18}/></button></header>
     {!target ? <p>本章还没有生成内容。</p> : <>

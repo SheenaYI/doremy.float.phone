@@ -7,6 +7,7 @@ import { BilingualTextBlock } from "@/components/chat/message-bubble";
 import {
   createOrGetVnSession,
   getVnSessionById,
+  loadVnMessages,
   loadVnMessagesForChapter,
   pushVnMessage,
   saveVnMessageRevision,
@@ -950,24 +951,24 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
     }
   }, [session.id, chapterIndex, characterId, rebuildFrames, startTyping, getTypingSourceText]);
 
-  // 用户消息「重新生成」：保留这条用户发言本身，删除它之后的所有消息
-  // （含更晚章节），让 AI 以这句发言为最后输入重新生成回复 —— 即从此处分叉剧情。
+  // 当前轮使用版本回顾；从历史发言重生成时，成功后才替换后续剧情。
   const handleMsgRegenerate = useCallback(async (msgId: string) => {
     const msgs = loadVnMessagesForChapter(session.id, chapterIndex);
     const msgIdx = msgs.findIndex((m) => m.id === msgId);
     if (msgIdx === -1 || msgs[msgIdx].role !== "user") return;
     const nextMsg = msgs[msgIdx + 1];
-    if (nextMsg) {
-      deleteVnMessagesFrom(session.id, nextMsg.id);
-    }
     setCtxMenuMsgId(null);
     setHistoryOpen(false);
-    rebuildFrames();
+    if (nextMsg?.role === "assistant" && loadVnMessages(session.id).at(-1)?.id === nextMsg.id) {
+      setRoundReviewOpen(true);
+      return;
+    }
     setIsGenerating(true);
     setWaitingForInput(false);
     try {
-      const allMessages = loadVnMessagesForChapter(session.id, chapterIndex);
-      const result = await generateVnCompletion(characterId, allMessages, { chapterIndex, sessionId:session.id });
+      const history = msgs.slice(0, msgIdx + 1);
+      const result = await generateVnCompletion(characterId, history, { chapterIndex, sessionId:session.id });
+      if (nextMsg) deleteVnMessagesFrom(session.id, nextMsg.id);
       const aiMsg = pushVnMessage({ sessionId: session.id, role: "assistant", rawContent: result.rawText, chapterIndex, roundSummary: result.summaryText, statusRaw: result.statusText });
       rebuildFrames();
       // Play new AI frames
@@ -1318,7 +1319,7 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
                 {/* Mode toggle + text input */}
                 <div className="vn-input-mode">
                   <button
-                    className="vn-mode-btn"
+                    className="vn-mode-btn" data-mode="dialogue" aria-pressed={inputMode === "dialogue"}
                     data-active={inputMode === "dialogue" ? "true" : undefined}
                     onClick={() => setInputMode("dialogue")}
                   >
@@ -1326,7 +1327,7 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
                     对话
                   </button>
                   <button
-                    className="vn-mode-btn"
+                    className="vn-mode-btn" data-mode="narration" aria-pressed={inputMode === "narration"}
                     data-active={inputMode === "narration" ? "true" : undefined}
                     onClick={() => setInputMode("narration")}
                   >
@@ -1337,7 +1338,7 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, inactive=fa
                 <div className="vn-input-row">
                   <textarea
                     ref={inputRef}
-                    className="vn-input-field"
+                    className="vn-input-field" data-mode={inputMode}
                     placeholder={inputMode === "dialogue" ? "说些什么..." : "描述一个动作或场景..."}
                     value={inputText}
                     onChange={(e) => setInputText(e.target.value)}

@@ -4,11 +4,11 @@ import { BookOpen, Hand, ImagePlus, MessageCircle, RefreshCw, Settings2, UserRou
 import { loadCharacters } from '@/lib/character-storage';
 import { loadVnScenes, loadVnSprites, findSpriteAsset } from '@/lib/vn-asset-storage';
 import { getThemeAssetDataUrl } from '@/lib/theme-storage';
-import { getWorldLook, getWorldRole, setWorldRole } from '@/lib/world-storage';
+import { getWorldLook, getWorldPortraitLayout, getWorldRole, setWorldRole } from '@/lib/world-storage';
 import { loadWorldTouchMask, decodeTouchCells, hitWorldTouch, touchImagePoint } from '@/lib/world-touch';
 import { resolveVoiceConfig, synthesizeSpeech, playAudioBlobViaMediaElement } from '@/lib/tts-service';
 import type { WorldDefinition } from '@/lib/world-types';
-import { WorldAsset, WorldHeader, WorldStateCards, WorldNotice, useWorldData } from './world-ui';
+import { WorldAsset, WorldHeader, WorldNotice, useWorldData } from './world-ui';
 import type { WorldImageRequest } from './world-image-composer';
 import styles from './world.module.css';
 type Reaction = {
@@ -33,6 +33,7 @@ export function WorldRole({ characterId, world, onBack, onSettings, onImage, onM
     const state = world ? getWorldRole(world.id, characterId) : { worldId: '', characterId, work: { text: '未记录' }, body: { text: '未记录' }, mood: { text: '未记录' }, version: 0 };
     const look = getWorldLook(characterId), sprites = useMemo(() => loadVnSprites(characterId), [characterId, data]), scenes = useMemo(() => loadVnScenes(characterId), [characterId, data]);
     const sprite = sprites.find(s => s.id === state.spriteId) || sprites.find(s => s.id === look.moodSprites[state.mood.text]) || findSpriteAsset(sprites, state.mood.text, characterId) || sprites.find(s => s.id === look.spriteId) || sprites[0];
+    const portrait = sprite ? getWorldPortraitLayout(look, sprite) : look;
     const scene = scenes.find(s => s.id === (state.sceneId || look.sceneId));
     const stage = useRef<HTMLDivElement>(null), natural = useRef({ w: 1, h: 1 }), sample = useRef<CanvasRenderingContext2D | null>(null), alive = useRef(true), run = useRef(0), request = useRef<AbortController | null>(null), playback = useRef<{
         abort: () => void;
@@ -129,7 +130,7 @@ export function WorldRole({ characterId, world, onBack, onSettings, onImage, onM
     return <section className={styles.page}><WorldHeader title={character?.name || '角色'} onBack={onBack}><button aria-label="角色设置" onClick={onSettings}><Settings2 size={20}/></button></WorldHeader>
     <div className={styles.roleStage}>
       {scene && <WorldAsset id={scene.assetId} alt={scene.name} className={styles.roleBackground} priority/>}
-      {sprite ? <div ref={stage} className={styles.rolePortrait} style={{ transform: `translate(${(sprite.layout?.x ?? look.x) - 50}%,${(sprite.layout?.y ?? look.y) - 100}%) scale(${(sprite.layout?.scale ?? look.scale) / 100})` }} onClick={e => void touch(e)} role="button" tabIndex={0} aria-label={`触摸${character?.name || '角色'}立绘，区域在角色设置中编辑`} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') {
+      {sprite ? <div ref={stage} className={styles.rolePortrait} style={{ transform: `translate(${portrait.x - 50}%,${portrait.y - 100}%) scale(${portrait.scale / 100})` }} onClick={e => void touch(e)} role="button" tabIndex={0} aria-label={`触摸${character?.name || '角色'}立绘，区域在角色设置中编辑`} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         onTouchEdit(sprite.id, sprite.assetId);
     } }}><WorldAsset id={sprite.assetId} alt={character?.name} contain priority/></div> : <div className={styles.roleEmpty}><UserRound size={52} strokeWidth={1}/><p>在角色设置中选择或上传立绘</p></div>}
@@ -149,7 +150,12 @@ export function WorldRole({ characterId, world, onBack, onSettings, onImage, onM
         if (alive.current)
             setBusy(false);
     } }}><RefreshCw size={14}/>{busy ? '更新中' : '更新状态'}</button></div></div>
-      <WorldStateCards state={state}/><WorldNotice text={notice}/>{!world && <p className={styles.hint}>先在设置中建立世界并加入角色，即可点触与见面。</p>}
+      <div className={styles.roleScores} aria-label="角色状态">
+        {(['work', 'body', 'mood'] as const).map((key, index) => {
+            const label = ['工作', '身体', '心情'][index];
+            return <span key={key} title={state[key].text} aria-label={label + ' ' + (state[key].value ?? '未记录')}>{label} <b>{state[key].value ?? '—'}</b></span>;
+        })}
+      </div><WorldNotice text={notice}/>{!world && <p className={styles.hint}>先在设置中建立世界并加入角色，即可点触与见面。</p>}
       <button className={styles.meetButton} disabled={!world} onClick={onMeet}><MessageCircle size={19}/>见面</button>
     </div>
   </section>;

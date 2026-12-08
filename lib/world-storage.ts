@@ -106,6 +106,13 @@ export function setWorldRole(next: WorldRoleState, expectedVersion?: number) {
 export function getWorldLook(characterId: string): WorldRoleLook {
     return loadWorldData().looks.find(l => l.characterId === characterId) || { characterId, scale: 100, x: 50, y: 100, moodSprites: {}, parts: {}, cooldown: 30, voice: true };
 }
+export function getWorldPortraitLayout(look: WorldRoleLook, sprite: { id: string; layout?: { x?: number; y?: number; scale?: number } }) {
+    return look.portraitLayouts?.[sprite.id] ?? {
+        x: sprite.layout?.x ?? look.x,
+        y: sprite.layout?.y ?? look.y,
+        scale: sprite.layout?.scale ?? look.scale,
+    };
+}
 export function saveWorldLook(look: WorldRoleLook) { const d = loadWorldData(); saveWorldData({ ...d, looks: [...d.looks.filter(l => l.characterId !== look.characterId), look] }, { characterIds: [look.characterId], kind: 'look' }); }
 export function worldTime(world?: WorldDefinition) { const time = world?.clock === 'story' && world.storyTime ? new Date(world.storyTime) : new Date(); return Number.isNaN(time.getTime()) ? new Date() : time; }
 export function worldMaps(world: WorldDefinition) {

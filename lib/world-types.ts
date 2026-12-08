@@ -41,6 +41,7 @@ export type WorldRoleLook = {
     scale: number;
     x: number;
     y: number;
+    portraitLayouts?: Record<string, { x: number; y: number; scale: number }>;
     moodSprites: Record<string, string>;
     parts: Record<string, TouchPart[]>;
     cooldown: number;

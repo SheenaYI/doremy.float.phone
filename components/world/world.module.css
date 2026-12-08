@@ -50,7 +50,7 @@
   min-width: 44px;
   min-height: 44px;
   padding: 8px 12px;
-  border: 0;
+  border: 1px solid var(--world-line);
   background: transparent;
   cursor: pointer;
   border-radius: 12px;
@@ -220,7 +220,7 @@
 }
 .primary {
   background: var(--world-ink)!important;
-  color: #fff!important;
+  color: var(--world-bg)!important;
   border-radius: 12px!important
 }
 .secondary {
@@ -765,12 +765,16 @@
   height: 100%;
   background: var(--world-accent)
 }
+.roleScores { display: flex; gap: 6px; flex-wrap: wrap; }
+.roleScores span { padding: 4px 8px; border: 1px solid var(--world-line); border-radius: 999px; font-size: 11px; color: var(--world-muted); }
+.roleScores b { color: var(--world-ink); }
 .meetButton {
   display: flex!important;
   margin-top: 14px;
   width: 100%;
-  background: var(--world-ink)!important;
-  color: #fff!important;
+  background: var(--world-selection)!important;
+  color: var(--world-ink)!important;
+  border: 1px solid var(--world-line)!important;
   min-height: 48px!important
 }
 .roleEmpty {
@@ -1482,3 +1486,10 @@
   background: var(--world-bg);
   color: var(--world-ink);
 }
+
+.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn) {
+  min-width: 0; min-height: 30px; padding: 3px 9px; border-radius: 7px; font-size: calc(10px * var(--app-text-scale, 1));
+}
+.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn[aria-pressed=true][data-mode=dialogue]) { background: #315746; color: #fff; border-color: #689780; }
+.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn[aria-pressed=true][data-mode=narration]) { background: #654d72; color: #fff; border-color: #a290b1; }
+.app :global(.vn-shell[data-world-dialogue] .vn-input-field[data-mode=narration]) { border-color: #a290b1; }
