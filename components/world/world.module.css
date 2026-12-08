@@ -996,25 +996,25 @@
   pointer-events: none
 }
 .app :global(.vn-dialogue-inner) {
-  background: #fffffff0;
-  border: 1px solid #dfe3de;
-  color: #242624;
+  background: var(--vn-box-bg);
+  border: 1px solid var(--vn-box-border);
+  color: var(--vn-text-color);
   box-shadow: 0 6px 24px #0001
 }
 .app :global(.vn-name) {
-  background: #fff;
-  color: #242624;
-  border-color: #dfe3de;
+  background: var(--vn-name-bg);
+  color: var(--vn-name-color);
+  border-color: var(--vn-name-border);
   font-size: 13px;
   line-height: 1.5
 }
 .app :global(.vn-text) {
   font-size: 15px;
   line-height: 1.85;
-  color: #242624
+  color: var(--vn-text-color)
 }
 .app :global(.vn-text-narration) {
-  color: #59635c
+  color: var(--vn-narration-color)
 }
 .app :global(.vn-topbar-btn),.app :global(.vn-ctrl-btn) {
   background: var(--world-overlay);
@@ -1030,13 +1030,6 @@
 .app :global(.vn-round-panel),.app :global(.vn-history-panel),.app :global(.vn-beats-panel) {
   background: var(--world-bg);
   color: var(--world-ink)
-}
-.app :global(.vn-round-bubble) {
-  background: var(--world-soft);
-  color: var(--world-ink)
-}
-.app :global(.vn-round-narration) {
-  color: var(--world-muted)
 }
 .app :global(.vn-beat-item) {
   background: var(--world-surface);
@@ -1298,7 +1291,8 @@
   display: none
 }
 .app :global(.vn-shell[data-world-dialogue]) {
-  --vn-box-bg: #fffffff0;
+  --vn-box-bg: #fff;
+  --vn-box-glass: #ffffffe0;
   --vn-box-border: #dfe3de;
   --vn-text-color: #242624;
   --vn-name-bg: #fff;
@@ -1308,7 +1302,8 @@
   --vn-narration-color: #59635c
 }
 .app :global(.vn-shell[data-world-dialogue=dark]) {
-  --vn-box-bg: rgba(20,23,24,.93);
+  --vn-box-bg: #171a1a;
+  --vn-box-glass: #171a1add;
   --vn-box-border: #505856;
   --vn-text-color: #f1f3ee;
   --vn-name-bg: #202625;
@@ -1317,33 +1312,51 @@
   --vn-speaker-line-color: #505856;
   --vn-narration-color: #c2cdc5
 }
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-dialogue-inner) {
-  background: var(--vn-box-bg);
-  border-color: var(--vn-box-border);
-  color: var(--vn-text-color)
+.app :global(.vn-shell[data-world-surface=meeting]) {
+  --vn-box-bg: #fff5de;
+  --vn-box-glass: #fff5dedc;
+  --vn-box-border: #ba9660;
+  --vn-text-color: #302515;
+  --vn-name-bg: #f7e5bb;
+  --vn-name-border: var(--vn-box-border);
+  --vn-name-color: var(--vn-text-color);
+  --vn-speaker-line-color: var(--vn-box-border);
+  --vn-narration-color: #675035;
+  --vn-accent: #946b27;
 }
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-name) {
+.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) {
+  --vn-box-bg: #2a2115;
+  --vn-box-glass: #2a2115df;
+  --vn-box-border: #846031;
+  --vn-text-color: #f9edcf;
+  --vn-name-bg: #3d2e19;
+  --vn-narration-color: #cfb88d;
+  --vn-accent: #e1b86f;
+}
+.app :global(.vn-shell[data-world-dialogue] .vn-option-btn),
+.app :global(.vn-shell[data-world-surface=meeting] .vn-topbar-btn) {
+  color: var(--vn-text-color);
   background: var(--vn-name-bg);
-  border-color: var(--vn-name-border);
-  color: var(--vn-name-color)
+  border-color: var(--vn-box-border);
 }
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-text) {
-  color: var(--vn-text-color)
+.app :global(.vn-shell[data-world-surface=meeting]) .meetingInfo { color: #ffedbc; }
+.app :global(.vn-shell[data-world-surface=meeting]) .meetingStar,
+.app :global(.vn-shell[data-world-surface=meeting]) .meetingTools > button {
+  color: var(--vn-text-color);
+  background: var(--vn-name-bg) !important;
+  border-color: var(--vn-box-border) !important;
 }
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-text-narration) {
-  color: var(--vn-narration-color)
+.app :global(.vn-shell[data-world-surface=meeting]) .moreTools {
+  color: var(--vn-text-color);
+  background: var(--vn-box-glass);
+  border-color: var(--vn-box-border);
 }
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-dialogue button) {
-  color: #d3dfd6
+.app :global(.vn-shell[data-dialogue-style=glass] .vn-dialogue-inner) { background: var(--vn-box-glass); }
+.app :global(.vn-shell .vn-round-review) {
+  color: var(--vn-text-color);
+  background: var(--vn-review-bg, #f6f6f6d6);
 }
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-dialogue button:active) {
-  background: #34403a
-}
-.app :global(.vn-shell[data-world-dialogue=dark] .vn-input),.app :global(.vn-shell[data-world-dialogue=dark] .vn-option-btn) {
-  background: #202625;
-  color: #f1f3ee;
-  border-color: #505856
-}
+.app :global(.vn-shell .vn-round-narration) { color: var(--vn-narration-color); }
 
 /* Keep the drawer's scroll limit and the dialogue's actual bottom clearance in sync. */
 .app :global(.vn-dialogue){--vn-dialogue-clearance:180px;bottom:calc(env(safe-area-inset-bottom,0px) + var(--vn-dialogue-clearance))}
@@ -1381,7 +1394,6 @@
   -webkit-text-fill-color: var(--vn-narration-color);
   opacity: 1;
 }
-.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn),
 .app :global(.vn-shell[data-world-dialogue] .vn-send-btn) {
   color: var(--vn-text-color);
   background: var(--vn-name-bg);
@@ -1393,9 +1405,7 @@
   opacity: 1;
 }
 
-.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn[data-active=true]),
 .app :global(.vn-shell[data-world-dialogue] .vn-pending-text) { color: var(--vn-text-color); }
-.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn),
 .app :global(.vn-shell[data-world-dialogue] .vn-pending-tag) { color: var(--vn-narration-color); opacity: 1; }
 .app :global(.vn-shell[data-world-dialogue] .vn-pending-item) { background: var(--vn-name-bg); border-color: var(--vn-box-border); }
 
@@ -1418,9 +1428,36 @@
 .app :global(.vn-shell[data-world-dialogue] .vn-mode-btn) {
   min-width: 0; min-height: 30px; padding: 3px 9px; border-radius: 7px; font-size: calc(10px * var(--app-text-scale, 1));
 }
-.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn[aria-pressed=true][data-mode=dialogue]) { background: #315746; color: #fff; border-color: #689780; }
-.app :global(.vn-shell[data-world-dialogue] .vn-mode-btn[aria-pressed=true][data-mode=narration]) { background: #654d72; color: #fff; border-color: #a290b1; }
-.app :global(.vn-shell[data-world-dialogue] .vn-input-field[data-mode=narration]) { border-color: #a290b1; }
+.app :global(.vn-shell[data-world-dialogue] :is(.vn-mode-btn, .vn-round-review button)) {
+  color: var(--vn-neutral-muted);
+  background: transparent;
+  border-color: transparent;
+}
+.app :global(.vn-shell[data-world-dialogue] :is(.vn-mode-btn, .vn-round-review button):is([aria-pressed=true], :active:not(:disabled))) {
+  color: var(--vn-neutral-selected-ink);
+  background: var(--vn-neutral-selected-bg);
+  border-color: var(--vn-neutral-line);
+}
+.app :global(.vn-shell .vn-status-drawer-heading button) { border: 0; border-radius: 0; }
+.app .moreTools button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.app .moreTools button + button { border-top: 1px solid var(--world-line); }
+.app .moreTools button:active { background: var(--world-soft); }
+.chapterOverlay :global(.vnc-shell :is(.vnc-btn, .vnc-action-btn, .vnc-new, .vnc-confirm-btn)) { border: 0; background: transparent; }
+.chapterOverlay :global(.vnc-shell .vnc-new-dot) { border: 0; }
+
+.appearanceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 53%);
+  align-items: center;
+  gap: 6px;
+  padding-block: 5px;
+  color: var(--world-muted);
+  font-size: 13px;
+}
 
 /* Grouped settings and shared resource sheet */
 .settingsPage > .header, .studioPage > .header {

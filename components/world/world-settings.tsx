@@ -208,7 +208,17 @@ export function WorldSettings({ initialTab = 'home', worldId: initialWorldId, ch
       {world && roleState && world.characterIds.includes(role.id) && <section className={`${styles.section} ${styles.form}`}><h2>初始位置与状态</h2><label>所在地图<select value={roleState.mapId || ''} onChange={e => act(() => setWorldRole({ ...roleState, mapId: e.target.value || undefined, pinId: undefined }))}><option value="">尚未定位</option>{mapList.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label><label>所在地点<select value={roleState.pinId || ''} onChange={e => act(() => setWorldRole({ ...roleState, pinId: e.target.value || undefined }))}><option value="">地图中间</option>{mapList.find(m => m.id === roleState.mapId)?.pins.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>{(['work', 'body', 'mood'] as const).map((key, i) => <div key={key} className={styles.row}><label>{['工作状态', '身体状态', '心情'][i]}<input value={roleState[key].text === '未记录' ? '' : roleState[key].text} onChange={e => act(() => setWorldRole({ ...roleState, [key]: { ...roleState[key], text: e.target.value.slice(0, 30) || '未记录' } }))}/></label><label>指数<input type="number" min={0} max={100} value={roleState[key].value ?? ''} onChange={e => act(() => setWorldRole({ ...roleState, [key]: { ...roleState[key], value: e.target.value === '' ? undefined : Math.max(0, Math.min(100, Number(e.target.value))) } }))}/></label></div>)}</section>}
     </>}
     {tab === 'story' && !detail && <>
-      <section className={`${styles.section} ${styles.form}`}><h2>对话框外观</h2><label>明暗样式<select value={data.prefs.dialogueTheme || 'light'} onChange={e=>patchWorldPreferences({dialogueTheme:e.target.value as 'light'|'dark'})}><option value="light">明色</option><option value="dark">暗色</option></select></label><p className={styles.hint}>仅调整见面对白与原生状态抽屉，切换后保留当前剧情进度。自定义状态内容保留自己的样式。</p></section>
+      <section className={`${styles.section} ${styles.form}`}>
+        <h2>对白与状态栏外观</h2>
+        <label>明暗样式<select value={data.prefs.dialogueTheme || 'light'} onChange={e => patchWorldPreferences({ dialogueTheme: e.target.value as 'light' | 'dark' })}><option value="light">明色</option><option value="dark">暗色</option></select></label>
+        {([{ key: 'dialogueStyle', label: '对话框样式' }, { key: 'statusStyle', label: '状态栏样式' }] as const).map(({ key, label }) => <div className={styles.appearanceRow} key={key}>
+          <span>{label}</span>
+          <div className={styles.segmented} role="group" aria-label={label}>
+            {(['plain', 'glass'] as const).map(style => <button key={style} aria-pressed={(data.prefs[key] || 'plain') === style} onClick={() => patchWorldPreferences({ [key]: style })}>{style === 'plain' ? '普通' : '玻璃'}</button>)}
+          </div>
+        </div>)}
+        <p className={styles.hint}>样式会应用到见面和漫卷剧情，切换后保留当前进度。</p>
+      </section>
       {!world && <p className={styles.hint}>先建立世界，再开始见面；原漫卷章节仍可从角色页的书本入口查看。</p>}
       {world && <section className={styles.section}><h2>参与角色</h2>{world.characterIds.map(id => <label key={id} className={styles.checkRow}><input type="checkbox" checked={participants.includes(id)} onChange={e => setParticipants(ids => e.target.checked ? [...ids, id] : ids.filter(v => v !== id))}/><span>{characters.find(c => c.id === id)?.name || '角色'}</span></label>)}{onMeet && <div className={styles.actions}><button className={styles.primary} disabled={!participants.length || participants.length > 8} onClick={() => onMeet(participants, world.id)}>{participants.length > 1 ? '进入多人见面' : '进入单人见面'}</button></div>}<p className={styles.hint}>不同参与者组合分别保存章节，最多同时出场8位角色。</p></section>}
       <section className={styles.section}>

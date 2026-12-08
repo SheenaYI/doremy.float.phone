@@ -5,7 +5,7 @@
 import { hasVnAssetReference } from "./vn-asset-references";
 import { saveThemeAssetFromBlob, deleteThemeAsset, getThemeAssetMap } from "./theme-storage";
 import { kvGet, kvSet, registerKvMigration, isKvHydrated } from "./kv-db";
-import { loadWorldData } from "./world-storage";
+import { getWorldSpriteReferences, loadWorldData, unlinkWorldSprite } from "./world-storage";
 
 export const VN_ASSETS_UPDATED_EVENT = 'vn-assets-updated';
 const SCENES_KEY = "ai_phone_vn_scenes_v1";
@@ -148,17 +148,12 @@ export async function addVnSprite(characterId: string, key: string, blob: Blob):
   return sprite;
 }
 
-export async function deleteVnSprite(id: string): Promise<void> {
+export async function deleteVnSprite(id: string, confirmed?: ReturnType<typeof getWorldSpriteReferences>): Promise<void> {
   if (!isKvHydrated()) throw new Error('本地资源仍在加载，请稍后再试');
-  const sprites = readSprites();
-  const removed = sprites.find(sprite => sprite.id === id);
+  const removed = readSprites().find(sprite => sprite.id === id);
   if (!removed) return;
-  const world = loadWorldData();
-  if (world.looks.some(look => look.spriteId === id || Object.values(look.moodSprites || {}).includes(id)) ||
-    world.roles.some(role => role.spriteId === id)) {
-    throw new Error('世界角色仍在使用这张立绘，请先更改关联。');
-  }
-  writeSprites(sprites.filter(sprite => sprite.id !== id));
+  unlinkWorldSprite(id, confirmed);
+  writeSprites(readSprites().filter(sprite => sprite.id !== id));
   if (!hasVnAssetReference(removed.assetId)) await deleteThemeAsset(removed.assetId);
 }
 

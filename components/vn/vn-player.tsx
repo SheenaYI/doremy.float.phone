@@ -48,7 +48,7 @@ import { VnStatusSettings } from "./vn-status-settings";
 import { WorldCast } from "../world/world-cast";
 import { WorldMeetingInfo } from "../world/world-meeting-info";
 import { loadVnMaps } from "@/lib/vn-map-storage";
-import { WorldAsset } from "../world/world-ui";
+import { WorldAsset, useWorldData } from "../world/world-ui";
 import { WorldSettings } from "../world/world-settings";
 import { getThemeAssetMap } from "@/lib/theme-storage";
 import { getWorldLook, getWorldScenePortraitLayout, loadWorldData, loadWorldGallery, WORLD_EVENT } from "@/lib/world-storage";
@@ -119,6 +119,7 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
 }
 
 export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSurface="meeting", inactive=false, onOpenChapters, onImage, onWorldMeet, onWorldChapter, characterId, chapterIndex, onClose, onChapterEnd, vnTheme }: VnPlayerProps) {
+  const { prefs: worldAppearance } = useWorldData();
   const [allFrames, setAllFrames] = useState<VnFrame[]>([]);
   const [frameIdx, setFrameIdx] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
@@ -1143,7 +1144,10 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSur
   };
 
   return (
-    <div className="vn-shell" inert={inactive||undefined} ref={vnShellRef} data-vn-theme={vnTheme || "default"} data-world-dialogue={worldMode?(loadWorldData().prefs.dialogueTheme||"light"):undefined} onClick={() => {
+    <div className="vn-shell" inert={inactive||undefined} ref={vnShellRef} data-vn-theme={vnTheme || "default"} data-world-dialogue={worldMode ? worldAppearance.dialogueTheme || "light" : undefined}
+      data-world-surface={worldMode ? portraitSurface : undefined}
+      data-dialogue-style={worldAppearance.dialogueStyle || "plain"}
+      data-status-style={worldAppearance.statusStyle || "plain"} onClick={() => {
       if (inactive || settingsOpen || roundReviewOpen || historyOpen || showArchiveConfirm || showReplayConfirm || showScenePicker || showBeatsPanel) return;
       if (isReplaying) { advanceReplay(); return; }
       if (waitingForInput && !isArchived) { setWaitingForInput(false); return; }
@@ -1355,7 +1359,6 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSur
                     disabled={pendingActions.length === 0}
                     onClick={handleSendAll}
                     title="发送"
-                    style={pendingActions.length > 0 ? { background: "rgba(160,140,240,0.3)", color: "rgba(255,255,255,0.9)" } : undefined}
                   >
                     <Send size={14} />
                   </button>
@@ -1576,12 +1579,11 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSur
           </div>
           <div className="vn-end-line" />
           {!isArchiving && (
-            <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14, color: "rgba(255,255,255,0.78)", fontSize: 12, cursor: "pointer" }}>
+            <label className="vn-chapter-check">
               <input
                 type="checkbox"
                 checked={writeChapterSummaryToMemory}
                 onChange={(event) => setWriteChapterSummaryToMemory(event.target.checked)}
-                style={{ accentColor: "#d8b36a", width: 15, height: 15 }}
               />
               <span>
                 将章节总结写入记忆
@@ -1592,12 +1594,11 @@ export function VnPlayer({ sessionId:sessionIdProp, worldMode=false, portraitSur
             </label>
           )}
           {!isArchiving && (
-            <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, color: "rgba(255,255,255,0.78)", fontSize: 12, cursor: "pointer" }}>
+            <label className="vn-chapter-check">
               <input
                 type="checkbox"
                 checked={writeChapterSummaryToPrompt}
                 onChange={(event) => setWriteChapterSummaryToPrompt(event.target.checked)}
-                style={{ accentColor: "#d8b36a", width: 15, height: 15 }}
               />
               <span>
                 将章节总结加入漫卷提示词

@@ -71,12 +71,33 @@ await check('legacy portrait placement survives and independently saved surfaces
   assert.equal(world.getWorldScenePortraitLayout(look,{id:'b'},'story').x,43);
   assert.equal(world.getWorldScenePortraitLayout(look,{id:'b'},'meeting',{layout:{x:49}}).x,49);
 });
-await check('World references protect shared scene and sprite metadata after chapter checks',async()=>{
+await check('confirmed sprite removal clears only the approved portrait links across worlds',async()=>{
   const sprite=assetModule.addVnSpriteReference('a','Test world expression','held-sprite');
+  const keep=assetModule.addVnSpriteReference('a','Test current portrait','retained-sprite');
   const scene=assetModule.addVnSceneReference('a','Test world background','held-scene');
-  world.saveWorldLook({...world.getWorldLook('a'),sceneId:scene.id,moodSprites:{happy:sprite.id}});
+  world.saveWorldLook({...world.getWorldLook('a'),sceneId:scene.id,spriteId:sprite.id,moodSprites:{happy:sprite.id,calm:keep.id}});
+  world.setWorldRole({...world.getWorldRole(w.id,'a'),spriteId:sprite.id,work:{text:'working',value:60},body:{text:'rested',value:80},mood:{text:'happy',value:75}});
+  world.setWorldRole({...world.getWorldRole(other.id,'a'),spriteId:sprite.id});
+  world.setWorldRole({...world.getWorldRole(w.id,'b'),spriteId:keep.id});
+  const state=world.getWorldRole(w.id,'a'), untouched=world.getWorldRole(w.id,'b');
   await assert.rejects(()=>assetModule.deleteVnSprite(sprite.id),/世界角色仍在使用/);
   await assert.rejects(()=>assetModule.deleteVnScene(scene.id),/世界角色或见面仍在使用/);
+  const approved=world.getWorldSpriteReferences(sprite.id);
+  assert.deepEqual(Array.from(approved.current,item=>item.worldId).sort(),[w.id,other.id].sort());
+  assert.equal(approved.looks[0].defaultSprite,true);
+  assert.deepEqual(Array.from(approved.looks[0].moods),['happy']);
+  world.saveWorldLook({...world.getWorldLook('b'),spriteId:sprite.id});
+  await assert.rejects(()=>assetModule.deleteVnSprite(sprite.id,approved),/立绘关联已变化/);
+  assert.ok(assetModule.loadVnSprites('a').some(s=>s.id===sprite.id));
+  assert.equal(world.getWorldRole(w.id,'a'),state);
+  await assetModule.deleteVnSprite(sprite.id,world.getWorldSpriteReferences(sprite.id));
+  assert.ok(!assetModule.loadVnSprites('a').some(s=>s.id===sprite.id));
+  assert.equal(world.getWorldRole(other.id,'a').spriteId,undefined);
+  assert.deepEqual({...world.getWorldRole(w.id,'a')},{...state,spriteId:undefined,version:state.version+1});
+  assert.equal(world.getWorldRole(w.id,'b'),untouched);
+  assert.equal(world.getWorldLook('b').spriteId,undefined);
+  assert.equal(world.getWorldLook('a').sceneId,scene.id);
+  assert.deepEqual({...world.getWorldLook('a').moodSprites},{calm:keep.id});
 });
 let engineSprites=[],calls=0,respond;const engine=load('lib/world-engine.ts',{'./calendar-utils':{getWeekStartIso:()=> '2026-11-30'},'./calendar-storage':{buildChatCalendarContext:()=> '当前行程：图书馆学习',formatCalendarScheduleForPrompt:()=> '10:00–12:00 图书馆'},'./calendar-day-storage':{loadCalendarDayRecordsInRange:()=>[{date:'2026-12-02',experiences:[{title:'上课'}]}]},'./chat-storage':{loadChatSessions:()=>[],loadChatMessages:()=>[]},'./api-helpers':{simpleLLMCall:async(_api,messages)=>{assert.equal(messages.at(-1).role,'user');assert.ok(messages.at(-1).content.includes('图书馆学习'));calls++;return new Promise(r=>respond=r)}},'./settings-storage':{loadApiConfigs:()=>[{id:'api'}],loadBindingConfig:()=>({}),resolveBinding:()=>({apiConfigId:'api'}),resolveUserIdentity:()=>({name:'User'})},'./character-storage':{loadCharacters:()=>[{id:'a',name:'A',persona:'persona'},{id:'b',name:'B',persona:'persona'}]},'./memory-storage':{loadMemoryConfig:()=>({})},'./memory-service':{retrieveCoreMemoriesForPrompt:async()=>[],retrieveMemoriesForPrompt:async()=>[]},'./world-storage':world,'./vn-asset-storage':{loadVnScenes:()=>[],loadVnSprites:()=>engineSprites,findSpriteAsset:assetModule.findSpriteAsset},'./vn-storage':vn,'./vn-parser':parser,'jsonrepair':require('jsonrepair')});
 await check('importing world engine does not call APIs or register timers',()=>assert.equal(calls,0));

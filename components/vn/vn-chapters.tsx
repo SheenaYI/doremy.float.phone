@@ -523,8 +523,8 @@ export function VnChapters({ sessionId, characterId, onClose, onSelect, vnTheme 
         }
         .vnc-action-btn {
           width: 28px; height: 28px; border-radius: 50%;
-          border: 1px solid var(--vn-ui-border);
-          background: var(--vn-ui-input);
+          border: 0;
+          background: transparent;
           color: var(--vn-ui-text-dim);
           display: flex; align-items: center; justify-content: center;
           cursor: pointer; transition: all 0.2s;
@@ -1001,12 +1001,11 @@ export function VnChapters({ sessionId, characterId, onClose, onSelect, vnTheme 
           <div className="vnc-confirm-overlay" onClick={() => setSummarizeTarget(null)}>
             <div className="vnc-confirm-card" onClick={(e) => e.stopPropagation()}>
               <div className="vnc-confirm-title">生成「{ch?.title ?? "本章"}」的章节总结？</div>
-              <label style={{ display: "flex", alignItems: "flex-start", gap: 8, margin: "10px 0", cursor: "pointer" }}>
+              <label className="vnc-volume-check">
                 <input
                   type="checkbox"
                   checked={summarizeInMemory}
                   onChange={(event) => setSummarizeInMemory(event.target.checked)}
-                  style={{ marginTop: 2, width: 15, height: 15, accentColor: "var(--vn-accent, #d8b36a)" }}
                 />
                 <span style={{ fontSize: 12, lineHeight: 1.5 }}>
                   将章节总结写入记忆
@@ -1015,12 +1014,11 @@ export function VnChapters({ sessionId, characterId, onClose, onSelect, vnTheme 
                   </span>
                 </span>
               </label>
-              <label style={{ display: "flex", alignItems: "flex-start", gap: 8, margin: "10px 0", cursor: "pointer" }}>
+              <label className="vnc-volume-check">
                 <input
                   type="checkbox"
                   checked={summarizeInPrompt}
                   onChange={(event) => setSummarizeInPrompt(event.target.checked)}
-                  style={{ marginTop: 2, width: 15, height: 15, accentColor: "var(--vn-accent, #d8b36a)" }}
                 />
                 <span style={{ fontSize: 12, lineHeight: 1.5 }}>
                   将章节总结加入漫卷提示词

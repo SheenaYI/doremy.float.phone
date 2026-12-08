@@ -83,9 +83,13 @@ export type WorldGalleryImage = {
     createdAt: string;
     inCalendar?: boolean;
 };
+export type VnSurfaceStyle = 'glass' | 'plain';
+
 export type WorldPreferences = {
     theme?: 'light' | 'dark';
     dialogueTheme?: 'light' | 'dark';
+    dialogueStyle?: VnSurfaceStyle;
+    statusStyle?: VnSurfaceStyle;
     mapHeroAssetId?: string;
     roleHeroAssetId?: string;
     roleCard: 'avatar' | 'sprite';

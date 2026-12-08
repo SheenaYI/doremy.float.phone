@@ -103,6 +103,37 @@ export function setWorldRole(next: WorldRoleState, expectedVersion?: number) {
         throw new Error('角色状态已变化，请重新更新');
     saveWorldData({ ...d, roles: [...d.roles.filter(r => r.characterId !== next.characterId || r.worldId !== next.worldId), { ...next, version: previous.version + 1, updatedAt: new Date().toISOString() }] }, { worldId: next.worldId, characterIds: [next.characterId], kind: 'role' });
 }
+export function getWorldSpriteReferences(spriteId: string, data = loadWorldData()) {
+    const current = data.roles.filter(role => role.spriteId === spriteId)
+        .map(({ worldId, characterId }) => ({ worldId, characterId }));
+    const looks = data.looks.flatMap(look => {
+        const defaultSprite = look.spriteId === spriteId;
+        const moods = Object.entries(look.moodSprites || {}).filter(([, id]) => id === spriteId).map(([mood]) => mood);
+        return defaultSprite || moods.length ? [{ characterId: look.characterId, defaultSprite, moods }] : [];
+    });
+    return { current, looks };
+}
+
+export function unlinkWorldSprite(spriteId: string, confirmed?: ReturnType<typeof getWorldSpriteReferences>) {
+    const data = loadWorldData();
+    const references = getWorldSpriteReferences(spriteId, data);
+    if (confirmed && JSON.stringify(confirmed) !== JSON.stringify(references))
+        throw new Error('立绘关联已变化，请核对更新后的关联后再删除。');
+    if (!references.current.length && !references.looks.length) return;
+    if (!confirmed) throw new Error('世界角色仍在使用这张立绘，请确认解除关联后再删除。');
+
+    const roles = data.roles.map(role => role.spriteId === spriteId
+        ? { ...role, spriteId: undefined, version: role.version + 1 }
+        : role);
+    const looks = data.looks.map(look => {
+        const reference = references.looks.find(item => item.characterId === look.characterId);
+        if (!reference) return look;
+        const moodSprites = Object.fromEntries(Object.entries(look.moodSprites || {}).filter(([, id]) => id !== spriteId));
+        return { ...look, spriteId: reference.defaultSprite ? undefined : look.spriteId, moodSprites };
+    });
+    const characterIds = [...new Set([...references.current, ...references.looks].map(item => item.characterId))];
+    saveWorldData({ ...data, roles, looks }, { characterIds, kind: 'look' });
+}
 export function getWorldLook(characterId: string): WorldRoleLook {
     return loadWorldData().looks.find(l => l.characterId === characterId) || { characterId, scale: 100, x: 50, y: 100, moodSprites: {}, parts: {}, cooldown: 30, voice: true };
 }

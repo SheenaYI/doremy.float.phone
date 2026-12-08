@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { createPortal } from "react-dom";
 import { Eraser, ImagePlus, Loader2, Scan, Trash2, User, Mountain, AlertCircle } from "lucide-react";
 import { loadCharacters } from "@/lib/character-storage";
+import { getWorldSpriteReferences, loadWorldData } from "@/lib/world-storage";
 import {
   VN_ASSETS_UPDATED_EVENT,
   loadVnScenes,
@@ -42,7 +43,9 @@ export function VnAssetPage({ onNotice, initialTab = "scenes", initialCharacterI
   const [selectedCharId, setSelectedCharId] = useState(initialCharacterId);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingName, setPendingName] = useState("");
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string; references?: ReturnType<typeof getWorldSpriteReferences> } | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [editingLayoutAsset, setEditingLayoutAsset] = useState<{ id: string; type: "scene" | "sprite"; name: string; layout: VnAssetLayout } | null>(null);
   const [removingBackgroundAssetId, setRemovingBackgroundAssetId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -120,16 +123,27 @@ export function VnAssetPage({ onNotice, initialTab = "scenes", initialCharacterI
     setPendingName("");
   }, []);
 
-  // Delete
-  const handleDeleteScene = useCallback(async (id: string) => {
-    await deleteVnScene(id);
-    reload();
-  }, [reload]);
+  const confirmDelete = (id: string, name: string, sprite = false) => {
+    setDeleteError("");
+    setDeleteTarget({ id, name, references: sprite ? getWorldSpriteReferences(id) : undefined });
+  };
 
-  const handleDeleteSprite = useCallback(async (id: string) => {
-    await deleteVnSprite(id);
-    reload();
-  }, [reload]);
+  const deleteAsset = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      if (deleteTarget.references) await deleteVnSprite(deleteTarget.id, deleteTarget.references);
+      else await deleteVnScene(deleteTarget.id);
+      reload();
+      setDeleteTarget(null);
+    } catch (error) {
+      if (deleteTarget.references) setDeleteTarget({ ...deleteTarget, references: getWorldSpriteReferences(deleteTarget.id) });
+      setDeleteError(error instanceof Error ? error.message : "删除资源失败");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleRemoveSpriteBackground = useCallback(async (assetId: string, imageDataUrl: string) => {
     if (!assetId || !imageDataUrl || removingBackgroundAssetId) return;
@@ -177,6 +191,28 @@ export function VnAssetPage({ onNotice, initialTab = "scenes", initialCharacterI
   return (
     <div className="vna-page">
       <style>{`
+        .vna-delete-dialog .modal-footer > button {
+          min-width: 0;
+          padding-inline: 8px;
+          font-size: 13px;
+          white-space: nowrap;
+        }
+        .vna-delete-dialog .modal-footer > .ui-btn-danger {
+          flex: 1.5;
+          color: #fff;
+          background: #9f2929;
+          border-color: #9f2929;
+          box-shadow: none;
+        }
+        .vna-delete-references {
+          display: grid;
+          gap: 6px;
+          max-height: 30vh;
+          overflow: auto;
+          margin: 10px 0;
+          padding-inline-start: 20px;
+          overflow-wrap: anywhere;
+        }
         .vna-studio[data-map-mode] .vna-assets-heading, .vna-studio[data-map-mode] .vna-grid, .vna-studio[data-map-mode] .vna-empty { display:none; }
         .vna-page {
           padding: 16px 20px 32px;
@@ -710,7 +746,7 @@ export function VnAssetPage({ onNotice, initialTab = "scenes", initialCharacterI
                     )}
                     <div className="vna-card-info">
                       <span className="vna-card-name">{s.name}</span>
-                      <button type="button" className="vna-card-del" onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(s.id); }} aria-label="删除场景">
+                      <button type="button" className="vna-card-del" onClick={(e) => { e.stopPropagation(); confirmDelete(s.id, s.name); }} aria-label="删除场景">
                         <Trash2 size={12} />
                       </button>
                     </div>
@@ -751,7 +787,7 @@ export function VnAssetPage({ onNotice, initialTab = "scenes", initialCharacterI
                     )}
                     <div className="vna-card-info">
                       <span className="vna-card-name">{s.key}</span>
-                      <button type="button" className="vna-card-del" onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(s.id); }} aria-label="删除立绘">
+                      <button type="button" className="vna-card-del" onClick={(e) => { e.stopPropagation(); confirmDelete(s.id, s.key, true); }} aria-label="删除立绘">
                         <Trash2 size={12} />
                       </button>
                     </div>
@@ -772,27 +808,35 @@ export function VnAssetPage({ onNotice, initialTab = "scenes", initialCharacterI
       />
 
       {/* ── Delete Confirm ── */}
-      {confirmDeleteId && (
-        <ConfirmDialog
-          title="确认删除？"
-          message={tab === "sprites" ? "删除后无法恢复。历史章节原文保留，对应立绘将按现有资源回退显示。" : "删除后无法恢复。是否继续？"}
+      {deleteTarget && (() => {
+        const references = deleteTarget.references;
+        const worlds = loadWorldData().worlds;
+        const characterName = (id: string) => characters.find(character => character.id === id)?.name || '已移除的角色';
+        const hasReferences = !!(references?.current.length || references?.looks.length);
+        return <ConfirmDialog
+          title={`删除「${deleteTarget.name}」？`}
+          message={hasReferences ? '确认后将解除下面列出的立绘关联。角色的心情、身体、工作和位置记录会保留。' : references ? '删除后无法恢复。历史章节原文保留，回放时使用可用立绘。' : '删除后无法恢复。'}
+          details={<>
+            {hasReferences && <ul className="vna-delete-references" aria-label="使用这张立绘的世界和角色">
+              {references?.current.map(({ worldId, characterId }) => <li key={`current:${worldId}:${characterId}`}>
+                <strong>{worlds.find(world => world.id === worldId)?.name || '已移除的世界'} · {characterName(characterId)}</strong> · 当前立绘
+              </li>)}
+              {references?.looks.map(({ characterId, defaultSprite, moods }) => <li key={`look:${characterId}`}>
+                <strong>{worlds.filter(world => world.characterIds.includes(characterId)).map(world => world.name).join('、') || '角色全局设置'} · {characterName(characterId)}</strong> · {[defaultSprite && '默认立绘', moods.length > 0 && `心情差分（${moods.join('、')}）`].filter(Boolean).join('、')}
+              </li>)}
+            </ul>}
+            {deleteError && <p role="alert">{deleteError}</p>}
+          </>}
           icon={AlertCircle}
           variant="danger"
-          confirmLabel="确认删除"
+          dialogClassName="vna-delete-dialog"
+          confirmLabel={deleting ? '删除中…' : hasReferences ? '解除关联并删除' : '确认删除'}
+          confirmDisabled={deleting}
           cancelLabel="取消"
-          onConfirm={async () => {
-            try {
-              if (tab === "scenes") await handleDeleteScene(confirmDeleteId);
-              else await handleDeleteSprite(confirmDeleteId);
-            } catch (error) {
-              onNotice?.(error instanceof Error ? error.message : "删除资源失败");
-            } finally {
-              setConfirmDeleteId(null);
-            }
-          }}
-          onCancel={() => setConfirmDeleteId(null)}
-        />
-      )}
+          onConfirm={() => void deleteAsset()}
+          onCancel={() => { if (!deleting) setDeleteTarget(null); }}
+        />;
+      })()}
 
       {/* ── Naming Dialog ── */}
       {pendingFile && portalTarget && createPortal(
