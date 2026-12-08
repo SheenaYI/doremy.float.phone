@@ -1312,41 +1312,32 @@
   --vn-speaker-line-color: #505856;
   --vn-narration-color: #c2cdc5
 }
-.app :global(.vn-shell[data-world-surface=meeting]) {
-  --vn-box-bg: #fff5de;
-  --vn-box-glass: #fff5dedc;
-  --vn-box-border: #ba9660;
-  --vn-text-color: #302515;
-  --vn-name-bg: #f7e5bb;
-  --vn-name-border: var(--vn-box-border);
-  --vn-name-color: var(--vn-text-color);
-  --vn-speaker-line-color: var(--vn-box-border);
-  --vn-narration-color: #675035;
-  --vn-accent: #946b27;
-}
 .app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) {
   --vn-box-bg: #2a2115;
   --vn-box-glass: #2a2115df;
   --vn-box-border: #846031;
   --vn-text-color: #f9edcf;
   --vn-name-bg: #3d2e19;
+  --vn-name-border: var(--vn-box-border);
+  --vn-name-color: var(--vn-text-color);
+  --vn-speaker-line-color: var(--vn-box-border);
   --vn-narration-color: #cfb88d;
   --vn-accent: #e1b86f;
 }
-.app :global(.vn-shell[data-world-dialogue] .vn-option-btn),
-.app :global(.vn-shell[data-world-surface=meeting] .vn-topbar-btn) {
+.app :global(.vn-shell[data-world-dialogue=dark] .vn-option-btn),
+.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark] .vn-topbar-btn) {
   color: var(--vn-text-color);
   background: var(--vn-name-bg);
   border-color: var(--vn-box-border);
 }
-.app :global(.vn-shell[data-world-surface=meeting]) .meetingInfo { color: #ffedbc; }
-.app :global(.vn-shell[data-world-surface=meeting]) .meetingStar,
-.app :global(.vn-shell[data-world-surface=meeting]) .meetingTools > button {
+.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .meetingInfo { color: #ffedbc; }
+.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .meetingStar,
+.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .meetingTools > button {
   color: var(--vn-text-color);
   background: var(--vn-name-bg) !important;
   border-color: var(--vn-box-border) !important;
 }
-.app :global(.vn-shell[data-world-surface=meeting]) .moreTools {
+.app :global(.vn-shell[data-world-surface=meeting][data-world-dialogue=dark]) .moreTools {
   color: var(--vn-text-color);
   background: var(--vn-box-glass);
   border-color: var(--vn-box-border);
