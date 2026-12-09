@@ -17,8 +17,8 @@ Android Shell 是一个原生 Android 应用外壳：使用 WebView 加载用户
 
 | 配置 | 值 |
 |---|---:|
-| versionName | 1.0.33 |
-| versionCode | 32 |
+| versionName | 1.0.34 |
+| versionCode | 33 |
 | minSdk | 26 |
 | targetSdk | 34 |
 | compileSdk | 36 |
@@ -59,7 +59,7 @@ Android Shell 是一个原生 Android 应用外壳：使用 WebView 加载用户
 
 设置了 `SHELL_KEYSTORE_BASE64` 后，其他三项必须同时存在，否则工作流会明确失败。签名密钥应离线备份，不能提交到仓库。
 
-当前工作流会核对已发布 1.0.30 的证书 SHA-256（`e8ec238642de3936638f2c98e92d785de325140b752cfd462e194d32bcdd80d9`），防止意外换钥匙。1.0.33 保留包名和原域名，并递增 versionCode，可覆盖同证书的旧版本。最早的临时 debug 签名版本不能据此保证兼容。
+当前工作流会核对已发布 1.0.30 的证书 SHA-256（`e8ec238642de3936638f2c98e92d785de325140b752cfd462e194d32bcdd80d9`），防止意外换钥匙。1.0.34 保留包名和原域名，并递增 versionCode，可覆盖同证书的旧版本。最早的临时 debug 签名版本不能据此保证兼容。
 
 Android 覆盖安装要求签名证书匹配。不要通过卸载旧版来解决签名冲突，除非已经确认数据备份可恢复。debug 与 release 是否能互相覆盖，取决于实际构建使用的证书；请用 `apksigner verify --print-certs` 比较证书，不要依赖文件名推断。
 

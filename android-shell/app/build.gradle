@@ -64,8 +64,9 @@ android {
         // 1.0.31：现实桥离线队列确认、通知回执与推送看门狗。
         // 1.0.32：外部浏览器跳转不再污染原生桥可信页面地址。
         // 1.0.33：分块保存核验总长度，完成后才发布下载文件。
-        versionCode 32
-        versionName "1.0.33"
+        // 1.0.34：聊天工具箱与现实桥使用原生应用锁。
+        versionCode 33
+        versionName "1.0.34"
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
     }
 
