@@ -6806,7 +6806,7 @@ export function ChatRoom({ session, onBack, onDeleted }: ChatRoomProps) {
                             setShowSettings(false);
                             jumpToStoredMessage(messageId);
                         }}
-                        onToolHistoryCleared={syncMessagesFromStorage}
+                        onOnlineHistoryCleared={syncMessagesFromStorage}
                         offlineHistoryBusy={isOfflineGenerating}
                         onOfflineHistoryCleared={() => {
                             setOfflineTurns(loadChatOfflineTurns(session.id));

@@ -23,6 +23,7 @@ import { getWeekStartIso } from "../calendar-utils";
 import { sendBrowserNotification } from "../browser-notification";
 import { dispatchChatMessageNotice } from "../chat-notification-events";
 import { createShortcutCommand } from "../shortcut-command-client";
+import { CHAT_APP_LOCK_TOOL_NAME } from "../internal-capability-storage";
 import { runDeviceAction } from "../device-action";
 import {
   REALITY_BRIDGE_DATA_EVENT,
@@ -409,6 +410,18 @@ async function runActions(rule: BridgeRule, item: BridgeItem, text: string): Pro
         characterId: actions.tool.characterId || actions.chat?.characterId,
       });
       const first = results[0];
+      const logCharacterId = actions.tool.characterId || actions.chat?.characterId;
+      if (toolName === CHAT_APP_LOCK_TOOL_NAME && first && logCharacterId
+        && loadCharacters().some(character => character.id === logCharacterId)) {
+        const session = ensureSession(logCharacterId);
+        pushChatMessage({
+          sessionId: session.id,
+          role: "system",
+          mediaType: "tool_notice",
+          content: first.userNotice || (first.success ? "锁应用执行成功" : `锁应用失败：${first.error || "未知原因"}`),
+        });
+        notifyChatUpdated(session.id);
+      }
       done.push(first?.success
         ? `调用「${toolName}」${first.data ? `：${first.data.slice(0, 80)}` : "完成"}`
         : `调用「${toolName}」失败：${(first?.error ?? "动作未找到").slice(0, 80)}`);
@@ -506,7 +519,12 @@ export async function applyServerBridgeEntry(meta: {
     // chat/notify/shortcut 服务端已执行过，补账只重放剩余动作
     const deferredRule: BridgeRule = {
       ...rule,
-      actions: { ...rule.actions, chat: undefined, notify: undefined, shortcut: undefined },
+      actions: {
+        ...rule.actions, chat: undefined, notify: undefined, shortcut: undefined,
+        ...(rule.actions.tool?.name === CHAT_APP_LOCK_TOOL_NAME && !rule.actions.tool.characterId && meta.chat?.characterId
+          ? { tool: { ...rule.actions.tool, characterId: meta.chat.characterId } }
+          : {}),
+      },
     };
     try {
       actionNotes.push(...await runActions(deferredRule, item, text));

@@ -43,7 +43,14 @@ exports.__nextOrder = getNextMessageOrder;
 
   const now=Date.parse('2026-12-02T12:00:00+08:00');
   const rangeMessages=[{id:'old',sessionId:'range',role:'user',content:'older',createdAt:new Date(now-31*86400000).toISOString(),toolExecutionId:'linked'},{id:'new',sessionId:'range',role:'user',content:'recent',createdAt:new Date(now-1).toISOString(),toolExecutionId:'linked'},{id:'other',sessionId:'other',role:'user',content:'other',createdAt:new Date(now-1).toISOString()}];
-  store.__seed(rangeMessages);assert.equal(store.deleteChatMessagesInRange('range',7,now),1);assert.deepEqual(Array.from(store.loadChatMessages('range'),m=>m.id),['old']);assert.equal(store.loadChatMessages('other').length,1);
+  store.__seed(rangeMessages);assert.equal(store.deleteChatMessagesWithRetention('range',7,now),1);assert.deepEqual(Array.from(store.loadChatMessages('range'),m=>m.id),['new']);assert.equal(store.loadChatMessages('other').length,1);
+
+  store.__seed([...rangeMessages, { id: 'middle', sessionId: 'range', role: 'assistant', content: '2周前', createdAt: new Date(now - 14 * 86400000).toISOString() }]);
+  assert.equal(store.deleteChatMessagesWithRetention('range', 30, now), 1);
+  assert.deepEqual(Array.from(store.loadChatMessages('range'), message => message.id), ['middle', 'new']);
+  assert.equal(store.deleteChatMessagesWithRetention('range', 'all', now), 2);
+  assert.equal(store.loadChatMessages('range').length, 0);
+  assert.equal(store.loadChatMessages('other').length, 1);
 
   // Compare the actual optimized assembler against its complete-history path.
   // Includes ties, hidden tools, retractions, reading boundaries, source switches,

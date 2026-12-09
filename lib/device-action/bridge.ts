@@ -25,6 +25,9 @@ type DeviceActionBridgeLike = {
   mediaControl?: (action: string) => string;
   openWebUrl?: (url: string) => string;
   hasUsageStatsAccess?: () => boolean;
+  getChatAppLockApps?: () => string;
+  startChatAppLock?: (target: string, minutes: number) => string;
+  stopChatAppLock?: () => boolean;
   listInstalledApps?: () => string;
   foregroundApp?: () => string;
   foregroundPackagesSince?: (startMs: number) => string;
@@ -149,6 +152,31 @@ export function setDnd(on: boolean, untilEpochMs = 0): DeviceActionResult {
 }
 
 /** 已安装可启动应用清单（白名单选择器数据源；非壳环境返回 ok:false）。 */
+export function getChatAppLockApps(): { ok: boolean; apps: Array<{ package: string; label: string }>; reason?: string } {
+  try {
+    const raw = bridge()?.getChatAppLockApps?.();
+    const result = raw ? JSON.parse(raw) : null;
+    if (result?.ok === true && Array.isArray(result.apps)) return { ok: true, apps: result.apps };
+  } catch { }
+  return { ok: false, apps: [], reason: "锁应用需要支持此工具的 Float 安卓壳" };
+}
+
+export function startChatAppLock(target: string, minutes: number): DeviceActionResult {
+  try {
+    return parseResult(bridge()?.startChatAppLock?.(target, minutes), "安卓壳未能启动应用锁");
+  } catch {
+    return { ok: false, reason: "安卓壳未能启动应用锁" };
+  }
+}
+
+export function stopChatAppLock(): boolean {
+  try {
+    return bridge()?.stopChatAppLock?.() === true;
+  } catch {
+    return false;
+  }
+}
+
 export function listInstalledApps(): { ok: boolean; apps: Array<{ package: string; label: string }>; reason?: string } {
   try {
     const raw = bridge()?.listInstalledApps?.();

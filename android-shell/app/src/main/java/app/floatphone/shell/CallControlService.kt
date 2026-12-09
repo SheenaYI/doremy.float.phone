@@ -1,16 +1,20 @@
 package app.floatphone.shell
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.webkit.CookieManager
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,6 +42,49 @@ class CallControlService : AccessibilityService() {
         @Volatile
         var connected: Boolean = false
             private set
+        @Volatile private var instance: CallControlService? = null
+        @Volatile private var chatAppLock: ChatAppLock? = null
+
+        private data class ChatAppLock(val target: String, val label: String, val until: Long)
+
+        @Suppress("DEPRECATION")
+        private fun lockableApps(context: Context) = context.packageManager.let { pm ->
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val protectedPackages = pm.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
+            pm.queryIntentActivities(launcher, 0)
+                .map { it.activityInfo.applicationInfo }
+                .filter { it.packageName != context.packageName && it.packageName !in protectedPackages &&
+                    it.flags and ApplicationInfo.FLAG_SYSTEM == 0 }
+                .distinctBy { it.packageName }
+        }
+
+        fun chatAppLockApps(context: Context): JSONObject {
+            val apps = JSONArray()
+            lockableApps(context).forEach { app ->
+                apps.put(JSONObject().put("package", app.packageName)
+                    .put("label", context.packageManager.getApplicationLabel(app).toString()))
+            }
+            return JSONObject().put("ok", true).put("apps", apps)
+        }
+
+        fun startChatAppLock(context: Context, target: String, minutes: Int): JSONObject {
+            val service = instance ?: return JSONObject().put("ok", false).put("reason", "请先在 Android 设置中开启 Float 无障碍服务")
+            val app = lockableApps(context).find { it.packageName == target }
+                ?: return JSONObject().put("ok", false).put("reason", "该应用未安装或不支持锁定，请重新选择")
+            if (minutes !in 1..120) return JSONObject().put("ok", false).put("reason", "锁定时长须为 1–120 分钟")
+            val label = context.packageManager.getApplicationLabel(app).toString()
+            chatAppLock = ChatAppLock(target, label, SystemClock.elapsedRealtime() + minutes * 60_000L)
+            service.handler.post {
+                service.blockLockedApp(service.rootInActiveWindow?.packageName?.toString() ?: service.currentPackage)
+            }
+            return JSONObject().put("ok", true).put("message", "已锁定「$label」$minutes 分钟")
+        }
+
+        fun stopChatAppLock() {
+            chatAppLock = null
+        }
+
         private const val PREFS = "native_background_perception"
         private const val QUEUE_KEY = "pending_events"
         private const val CURRENT_PACKAGE_KEY = "current_package"
@@ -61,6 +108,7 @@ class CallControlService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         connected = true
         ScreenshotBridge.attach(this)
         ShellBus.dispatchOverlayEvent("accessibility", JSONObject().put("connected", true))
@@ -85,9 +133,26 @@ class CallControlService : AccessibilityService() {
         val pkg = ev.packageName?.toString().orEmpty()
         if (pkg.isEmpty()) return
 
+        if (blockLockedApp(pkg)) return
         updateForegroundPackage(pkg)
         // 原有网页感知与其他壳功能继续收到前台应用变化事件。
         ShellBus.dispatchOverlayEvent("foregroundApp", JSONObject().put("package", pkg))
+    }
+
+    private var lastLockNoticeAt = -2_000L
+
+    private fun blockLockedApp(pkg: String): Boolean {
+        val lock = chatAppLock ?: return false
+        val now = SystemClock.elapsedRealtime()
+        if (now >= lock.until || lock.target != pkg) return false
+        if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return false
+        if (!performGlobalAction(GLOBAL_ACTION_HOME)) return false
+        if (now - lastLockNoticeAt >= 2_000L) {
+            lastLockNoticeAt = now
+            val remaining = (lock.until - now + 59_999L) / 60_000L
+            Toast.makeText(this, "「${lock.label}」已锁定，还剩 $remaining 分钟", Toast.LENGTH_SHORT).show()
+        }
+        return true
     }
 
     private fun updateForegroundPackage(pkg: String) {
@@ -401,6 +466,8 @@ class CallControlService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        instance = null
+        stopChatAppLock()
         connected = false
         handler.removeCallbacks(dwellTicker)
         ScreenshotBridge.attach(null)

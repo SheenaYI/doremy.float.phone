@@ -1,4 +1,4 @@
-import { isInChatHistoryRange, type ChatHistoryRange } from "./chat-history-range";
+import { shouldDeleteChatHistory, type ChatHistoryRetention } from "./chat-history-range";
 import { recordPerformanceMetric } from "./performance-diagnostics";
 // lib/chat-storage.ts
 
@@ -2049,8 +2049,8 @@ export function deleteChatMessagesBefore(sessionId: string, cutoffIso: string): 
     return deleteChatMessagesByIds(sessionId, ids);
 }
 
-export function deleteChatMessagesInRange(sessionId: string, range: ChatHistoryRange, now = Date.now()): number {
-    const ids = _messagesCache.filter(message => message.sessionId === sessionId && isInChatHistoryRange(message.createdAt, range, now)).map(message => message.id);
+export function deleteChatMessagesWithRetention(sessionId: string, range: ChatHistoryRetention, now = Date.now()): number {
+    const ids = _messagesCache.filter(message => message.sessionId === sessionId && shouldDeleteChatHistory(message.createdAt, range, now)).map(message => message.id);
     return deleteChatMessagesByIds(sessionId, ids, false);
 }
 

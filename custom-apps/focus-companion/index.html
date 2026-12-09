@@ -5783,11 +5783,11 @@ VIEWS.review = function () {
       <div class="row mt10" style="gap:8px">
         <button class="btn sm primary grow" data-act="reviewRetry">再试一次</button>
         <button class="btn sm grow" data-act="gotoView" data-view="qbank">去题库加题</button></div>
-      <button class="btn sm ghost block mt8" data-act="reviewSkip">跳过校验，记为完成（不给币、不推进心愿）</button>
+      <button class="btn sm ghost block mt8" data-act="reviewSkip">跳过校验，结算基础专注币</button>
       <div class="tiny mt6">想彻底避免：把「我的 → 考核参数 → 题目来源」设为 AI 出题，或先在题库里放几道题当底。</div>
     </div>` : ''}
     <div class="card"><h3>① 填写反馈与总结</h3>
-      <div class="sub">可以填写总结并出题，也可以直接跳过，保留本次专注记录。</div>
+      <div class="sub">可以填写总结并出题，也可以直接跳过，按专注时长结算基础专注币。</div>
       <label class="fl">本次学习反馈（状态如何、卡在哪）</label>
       <textarea data-in="reviewFeedback" placeholder="例如：前半段状态不错，后半段有点困">${esc(S.draft.reviewFeedback || '')}</textarea>
       <label class="fl">学习总结（出题时必填；也可跳过）</label>
@@ -5800,7 +5800,7 @@ VIEWS.review = function () {
       </div>
       ${cfg('quizFocus') ? `<div class="tiny mt6" style="color:var(--teal)">这次会围着你写的方向出题${(cfg('quizFocusMode') || 'focus') === 'mix' ? '（约一半落在这个范围）' : ''}。</div>` : ''}
       <div class="tiny mt6">任务完成度：${doneN}/${s.plan.length}（可在专注页勾选）· 校验时机：${s.reviewEvery === 'session' ? '整段结束校验' : '每轮校验（第 ' + (s.cycle || 1) + '/' + s.cycles + ' 轮结束时触发）'}</div>
-      <button class="btn ghost block mt14" data-act="reviewSkip">跳过总结与出题，完成本次专注</button>
+      <button class="btn ghost block mt14" data-act="reviewSkip">跳过答题，完成本次专注</button>
       <button class="btn primary block mt14" data-act="reviewSubmit" ${S.loading === 'review' ? 'disabled' : ''}>${S.loading === 'review' ? '正在生成题目…' : '② 出题校验'}</button>
       <div class="tiny center mt10">${S.loading === 'review' ? '<span class="spin"></span> AI 正在按你的总结与薄弱点出题，题干和答案会一起写进题库。请勿重复点击。' : '题目由 AI 生成并把标准答案一起写进题库；提交后判分在本地瞬时完成。'}</div>
     </div>`;
@@ -5811,7 +5811,8 @@ VIEWS.review = function () {
       <div class="sub">达标（正确率 ≥ ${Number(cfg('passRatio') || 80)}%）后本次专注立即生效并跳到壁纸奖励；未达标判定任务未完成并触发惩罚。</div>
       <div class="mt10">${R.questions.map((qx, i) => `<div class="q"><div class="qt">${qNoText(qx, i)} ${esc(qx.q)}</div>
         ${qInputHTML(qx, i, R.answers, 'pickOpt')}</div>`).join('')}</div>
-      <button class="btn primary block" data-act="gradeNow">提交答卷</button></div>`;
+      <button class="btn primary block" data-act="gradeNow">提交答卷</button>
+      <button class="btn ghost block mt8" data-act="reviewSkip">不答题，结算基础专注币</button></div>`;
   }
   const cid = pickOneChar(s.charIds);
   return head + `
@@ -9016,28 +9017,7 @@ Object.assign(ACTIONS, {
     R.questions = qs; R.answers = {}; resetAnsDraft('ans'); R.stage = 'quiz';
     render();
   },
-  /* 真的没法校验时的出口：记为完成，但明确不给币、不推进心愿 */
-  reviewSkip: async () => {
-    const s = S.session; if (!s) { toast('没有待校验的专注'); return; }
-    const ok = await confirmBox('跳过这次校验？',
-      '这段专注会记为「完成」，但：不给专注币、不推进 TA 的心愿进度，也不会触发惩罚。\n\n'
-      + '本次记录会保留，你可以之后再做复盘。', '跳过校验，记为完成');
-    if (!ok) return;
-    const R = ensureReview();
-    const doneN = (s.plan || []).filter(t => t.done).length;
-    s.status = 'passed'; s.skippedReview = true; s.reviewAt = Date.now();
-    s.summary = R.summary || '（本次跳过了校验）';
-    s.quizScore = 0; s.quizTotal = 0;
-    const cid = pickOneChar(s.charIds);
-    await addPublic('task', `专注任务：${doneN}/${s.plan.length} 项完成，时长 ${Math.round((s.totalFocusSec || 0) / 60)} 分钟，校验被跳过`, cid, { sessionId: s.id });
-    await syncTimeline(cid, `${charName(cid)}陪伴的专注结束（校验被跳过）：${doneN}/${s.plan.length} 项任务完成。`, 'focus_skip_review', {});
-    await saveSession(true);
-    R.pass = true; R.rate = 0; R.total = 0; R.right = 0;
-    R.reply = '本次专注已完成，记录已保存。';
-    S.draft.reviewErr = '';
-    toast('已记为完成（未给专注币）');
-    go('reward');
-  },
+  reviewSkip: finishFocusWithoutQuiz,
   reviewRetry: () => { S.draft.reviewErr = ''; ACTIONS.reviewSubmit(); },
   /* 在待校验列表里换一条来做 */
   reviewPick: el => {
@@ -9258,6 +9238,43 @@ async function classifyWrong(R, cid, s) {
   R.wSummary = (data && data.summary) ? String(data.summary).slice(0, 140) : '';
 }
 let reviewBusy = false;
+async function finishFocusWithoutQuiz() {
+  const s = S.session;
+  if (!s || s.status !== 'review' || s.pendingBreak || reviewBusy || S.loading === 'review') return;
+  reviewBusy = true;
+  try {
+    const ok = await confirmBox('跳过这次校验？',
+      '本次专注会记为完成，按尚未结算的专注时长发放基础专注币。通过考核的额外奖励与心愿进度仍需完成答题。',
+      '跳过并结算');
+    if (!ok || S.session !== s || s.status !== 'review') return;
+
+    const R = ensureReview();
+    const plan = s.plan || [];
+    const doneN = plan.filter(t => t.done).length;
+    const totalSec = Number(s.totalFocusSec) || 0;
+    const settledSec = s.coinSettledFocusSec ?? (s.reviewEvery === 'focus' ? (s.passedRounds || 0) * (s.focusMin || 0) * 60 : 0);
+    const remainingSec = Math.max(0, totalSec - settledSec);
+    if (remainingSec > 0) {
+      const mins = Math.max(1, Math.round(remainingSec / 60));
+      await coinAdd(Math.max(1, Math.round(mins * coinRate())), '免答题专注 ' + mins + ' 分钟', 'focus-skip:' + (s.id || s.dbId));
+    }
+    const previous = { status: s.status, skippedReview: s.skippedReview, reviewAt: s.reviewAt,
+      summary: s.summary, quizScore: s.quizScore, quizTotal: s.quizTotal };
+    Object.assign(s, { status: 'passed', skippedReview: true, reviewAt: Date.now(),
+      summary: R.summary || '（本次跳过了校验）', quizScore: 0, quizTotal: 0 });
+    try { await saveSession(true); } catch (e) { Object.assign(s, previous); throw e; }
+
+    Object.assign(R, { pass: true, rate: 0, total: 0, right: 0, reply: '本次专注已完成，记录已保存。' });
+    S.draft.reviewErr = '';
+    go('reward');
+    const cid = pickOneChar(s.charIds);
+    const taskText = `专注任务：${doneN}/${plan.length} 项完成，时长 ${Math.round(totalSec / 60)} 分钟，校验被跳过`;
+    await addPublic('task', taskText, cid, { sessionId: s.id });
+    await syncTimeline(cid, `${charName(cid)}陪伴的专注结束：${taskText}`, 'focus_skip_review', {});
+  } finally {
+    reviewBusy = false;
+  }
+}
 async function afterReview(R) {
   const s = S.session; if (!s || reviewBusy) return;
   reviewBusy = true;
@@ -9319,6 +9336,10 @@ async function afterReview(R) {
     const mins = Math.round((s.totalFocusSec || (s.focusMin || 0) * 60) / 60);
     const earn = Math.max(1, Math.round(mins * coinRate() * (1 + coinBonus() / 100)));
     await coinAdd(earn, '通过考核的专注 ' + mins + ' 分钟');
+    if (moreRounds) {
+      s.coinSettledFocusSec = Number(s.totalFocusSec) || mins * 60;
+      await saveSession(true);
+    }
     await addWishProgress(cid, mins, '你把 ' + mins + ' 分钟真的交给了他');
     try {
       const line = await pGen('review.finish', { summary: R.summary, goal: goalPromptLine() }, [cid]);
@@ -11546,13 +11567,21 @@ function coinBonus() { return clamp(Number(cfg('coinBonus') != null ? cfg('coinB
 function coinLog() { return (S.settings.coinLog || []).slice().sort((a, b) => b.at - a.at); }
 function coinToday() { const k = dkey(); return sum(coinLog().filter(x => x.d > 0 && dkey(new Date(x.at)) === k).map(x => x.d)); }
 function coinTotal() { return sum(coinLog().filter(x => x.d > 0).map(x => x.d)); }
-async function coinAdd(d, why) {
+async function coinAdd(d, why, receipt) {
   d = Math.round(d);
   if (!d) return 0;
-  /* 不再把余额夹在 0 以上 —— 扣币（失约扣币/惩罚扣币）允许扣成负数 */
+  if (receipt && (S.settings.coinLog || []).some(entry => entry.receipt === receipt)) return 0;
+  /* 余额允许为负，失约扣币与惩罚扣币照常记账。 */
+  const entry = { at: Date.now(), d: d, why: why || '', ...(receipt ? { receipt } : {}) };
   S.settings.coinBalance = coinBal() + d;
-  S.settings.coinLog = (S.settings.coinLog || []).concat([{ at: Date.now(), d: d, why: why || '' }]).slice(-200);
-  await saveSettings();
+  S.settings.coinLog = (S.settings.coinLog || []).concat([entry]).slice(-200);
+  try {
+    await saveSettings(!!receipt);
+  } catch (e) {
+    S.settings.coinBalance = coinBal() - d;
+    S.settings.coinLog = (S.settings.coinLog || []).filter(item => item !== entry);
+    throw e;
+  }
   if (d > 0) toast('+' + d + ' 专注币 · ' + why);
   return d;
 }
@@ -12882,7 +12911,7 @@ VIEWS.coin = function () {
     ${pardoned ? `<div class="tiny mt8" style="color:var(--gold)">今天已用「放你一马」：今天的违规只记录、不罚。</div>` : ''}
   </div>
   <div class="card"><h3>怎么赚</h3>
-    <div class="tiny" style="line-height:1.8">通过考核的那段专注会折算成专注币：<b>专注分钟 × ${coinRate()} 点</b>${coinBonus() ? '，通过考核再额外 +' + coinBonus() + '%' : ''}。<br>
+    <div class="tiny" style="line-height:1.8">完成的专注会按时长折算成基础专注币：<b>专注分钟 × ${coinRate()} 点</b>${coinBonus() ? '，通过考核再额外 +' + coinBonus() + '%' : ''}。<br>
     没通过的轮次不给币（不然就白罚了）；惩罚、睡眠都不给、也不扣 —— 专注币只反映你真学进去的时间。</div>
   </div>
   <div class="card"><h3>兑换商店</h3>

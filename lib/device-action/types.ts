@@ -44,6 +44,7 @@ export type DeviceActionCapabilities = Partial<Record<DeviceActionId, boolean>>;
 export type DeviceActionResult =
   | {
       ok: true;
+      message?: string;
       on?: boolean;
       level?: number;
       current?: number;

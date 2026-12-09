@@ -34,8 +34,8 @@ function extractFn(name) {
 const FN = ['cfg', 'sdk', 'pad2', 'fmtDur', 'canGenWall', 'wallMode', 'wlParseVerdict',
   'activeWlPasses', 'wlTrust', 'wlTrustAdd', 'scheduleWlCheckin', 'cancelWlCheckinNative',
   'scheduleAlarm', 'scheduleMorning', 'bookSystemAlarm', 'bookSystemAlarmForAppt',
-  'apptTimesOf', 'apptAdvance', 'apptGap', 'apptMaxNudge', 'sessionEndAt', 'dkey', 'lockDraftTimes'];
-const src = FN.map(extractFn).join('\n\n');
+  'apptTimesOf', 'apptAdvance', 'apptGap', 'apptMaxNudge', 'sessionEndAt', 'dkey', 'lockDraftTimes', 'finishFocusWithoutQuiz', 'coinRate', 'coinBal', 'coinAdd'];
+const src = 'let reviewBusy = false;\n' + FN.map(extractFn).join('\n\n');
 
 const TASKS = [], ALARMS = [], DBU = [], TL = [], TOASTS = [];
 let SETTINGS_SAVED = 0;
@@ -156,6 +156,37 @@ run(`scheduleAlarm({ time: '07:30', charId: 'c1' })`).then(() => {}).catch(() =>
   run(`S.draft.lockEnd = '06:00';`);
   const lock2 = run(`lockDraftTimes()`);
   T('跨夜 22:00→次日 06:00 = 480 分钟', lock2 && lock2.endAt - lock2.startAt === 8 * 3600000, lock2 ? String((lock2.endAt - lock2.startAt) / 60000) : 'null');
+
+  console.log('== 10. 跳过答题结算专注币 ==');
+  let sessionWrites = 0;
+  let failSessionWrite = false;
+  let confirmed = true;
+  Object.assign(sandbox, {
+    confirmBox: async () => confirmed,
+    ensureReview: () => (sandbox.S.review ??= {}),
+    saveSession: async () => {
+      if (failSessionWrite) throw new Error('fixture write failure');
+      sessionWrites++;
+    },
+    addPublic: async () => {},
+    go: view => { sandbox.S.view = view; },
+  });
+  run(`S.settings = { coinRate: 1.5, coinBonus: 100 }; S.draft = {};
+    S.session = { id: 'skip-one', status: 'review', totalFocusSec: 20 * 60, plan: [] };`);
+  confirmed = false;
+  await run('finishFocusWithoutQuiz()');
+  T('取消确认时不记账', run('coinBal() === 0 && S.session.status === "review"'));
+  confirmed = true;
+  await run('Promise.all([finishFocusWithoutQuiz(), finishFocusWithoutQuiz()])');
+  T('仅发基础专注币，重复点击只入账一次', run('coinBal() === 30 && S.settings.coinLog.length === 1') && sessionWrites === 1);
+  T('跳过后保留已完成记录', run('S.session.status === "passed" && S.session.skippedReview && S.view === "reward"'));
+  run(`S.session = { id: 'skip-two', status: 'review', totalFocusSec: 32 * 60, coinSettledFocusSec: 25 * 60 };`);
+  failSessionWrite = true;
+  await run('finishFocusWithoutQuiz()').catch(() => {});
+  T('会话保存失败可重试，之前已获奖的时长不重复结算', run('coinBal() === 41 && S.session.status === "review"'));
+  failSessionWrite = false;
+  await run('finishFocusWithoutQuiz()');
+  T('重试写入会话时复用已有账目', run('coinBal() === 41 && S.settings.coinLog.length === 2 && S.session.status === "passed"'));
 
   console.log('\\n结果: PASS ' + pass + ' / FAIL ' + fail);
   process.exit(fail ? 1 : 0);

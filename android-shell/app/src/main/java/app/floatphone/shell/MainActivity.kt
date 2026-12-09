@@ -1783,6 +1783,19 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
         //
         // 每个动作都是一次性、立即可见、可撤销的；不做任何持续/隐蔽行为。
 
+        @JavascriptInterface
+        fun getChatAppLockApps(): String = CallControlService.chatAppLockApps(this@MainActivity).toString()
+
+        @JavascriptInterface
+        fun startChatAppLock(target: String, minutes: Int): String =
+            CallControlService.startChatAppLock(this@MainActivity, target, minutes).toString()
+
+        @JavascriptInterface
+        fun stopChatAppLock(): Boolean {
+            CallControlService.stopChatAppLock()
+            return true
+        }
+
         /** 手电筒：开关。 */
         @JavascriptInterface
         fun setTorch(on: Boolean): String = deviceAction.setTorch(on).toString()

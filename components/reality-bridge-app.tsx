@@ -42,7 +42,7 @@ import {
 } from "@/lib/personal-push-cloud";
 import { isValidShortcutEmailAddress, shortcutEmailSubjectTag } from "@/lib/shortcut-email";
 import { readPerceptionDiagnostics } from "@/lib/perception";
-import { RESERVED_INTERNAL_TOOL_NAMES } from "@/lib/internal-capability-storage";
+import { CHAT_APP_LOCK_TOOL_NAME, RESERVED_INTERNAL_TOOL_NAMES } from "@/lib/internal-capability-storage";
 import { DEVICE_ACTION_LABEL, loadDeviceActionConfig, TOGGLEABLE_ACTIONS, hasDeviceActionBridge } from "@/lib/device-action";
 import { getEnabledTools } from "@/lib/tool-storage";
 
@@ -2994,12 +2994,39 @@ export function RealityBridgeApp({ onClose, onNotice, onOpenSettings }: {
                       <select value={editing.actions.tool.name}
                         onChange={event => setEditing({
                           ...editing,
-                          actions: { ...editing.actions, tool: { ...editing.actions.tool!, name: event.target.value, args: {} } },
+                          actions: { ...editing.actions, tool: { ...editing.actions.tool!, name: event.target.value, args: {}, characterId: undefined } },
                         })}>
                         {availableTools.map(item => (
                           <option key={`${item.source}:${item.sourceId}`} value={item.name}>{item.name}</option>
                         ))}
                       </select>
+                      {editing.actions.tool.name === CHAT_APP_LOCK_TOOL_NAME ? (
+                        <>
+                          <label>锁定时长（分钟）
+                            <input type="number" min={1} max={120} step={1}
+                              value={typeof editing.actions.tool.args?.minutes === "number" ? editing.actions.tool.args.minutes : ""}
+                              placeholder="默认 25"
+                              onChange={event => setEditing({
+                                ...editing,
+                                actions: { ...editing.actions, tool: {
+                                  ...editing.actions.tool!,
+                                  args: event.target.value ? { minutes: event.target.valueAsNumber } : {},
+                                } },
+                              })} />
+                          </label>
+                          <label>记录到角色聊天室
+                            <select value={editing.actions.tool.characterId || ""}
+                              onChange={event => setEditing({
+                                ...editing,
+                                actions: { ...editing.actions, tool: { ...editing.actions.tool!, characterId: event.target.value || undefined } },
+                              })}>
+                              <option value="">跟随「告诉一个角色」，否则仅记现实桥</option>
+                              {characters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
+                            </select>
+                          </label>
+                          <p className="rb-help">目标应用在聊天工具箱的「锁应用」中选择。</p>
+                        </>
+                      ) : <>
                       {/* 这个工具能传什么参数：直接从它的 parameterSchema 生成提示与一键填入。
                           以前只给一个空白 JSON 框 + 一句「参数（JSON，可留空）」，用户
                           根本不知道这个工具接哪些键（实测反馈）。数据本来就在手边，
@@ -3080,6 +3107,7 @@ export function RealityBridgeApp({ onClose, onNotice, onOpenSettings }: {
                           }} />
                       </label>
                       <p className="rb-help">参数里的 {"{payload}"}、{"{type}"} 会替换成收到的内容或信号名。组合工具、MCP 工具都在这个列表里，等于规则可以直接串联它们。</p>
+                      </>}
                     </>
                   )}
                 </div>

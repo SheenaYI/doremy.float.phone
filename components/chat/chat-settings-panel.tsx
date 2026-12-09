@@ -7,7 +7,7 @@ import {
     CHAT_REQUEST_REPLY_EVENT,
     ChatSession,
     clearChatSessionToolHistory,
-    deleteChatMessagesInRange,
+    deleteChatMessagesWithRetention,
     saveChatSessions,
     loadChatSessions,
     loadChatMessages,
@@ -36,7 +36,8 @@ import {
     pruneExpiredGroupMutes,
     type GroupAdminAction,
 } from "@/lib/group-admin";
-import { deleteChatOfflineTurnsInRange } from "@/lib/chat-offline-storage";
+import type { ChatHistoryRetention } from "@/lib/chat-history-range";
+import { deleteChatOfflineTurnsWithRetention } from "@/lib/chat-offline-storage";
 import { removeChatSessionCompletely } from "@/lib/chat-session-remove";
 import { triggerDeleteFriendReaction } from "@/lib/friend-request-engine";
 import { loadCharacters, saveCharacters } from "@/lib/character-storage";
@@ -196,7 +197,7 @@ type ChatSettingsPanelProps = {
     onJumpToMessage?: (messageId: string) => void;
     onDeleteFriend?: () => void;
     onSessionDeleted?: () => void;
-    onToolHistoryCleared?: () => void;
+    onOnlineHistoryCleared?: () => void;
     onOfflineHistoryCleared?: () => void;
     offlineHistoryBusy?: boolean;
 };
@@ -320,7 +321,7 @@ export function ChatSettingsPanel({
     onJumpToMessage,
     onDeleteFriend,
     onSessionDeleted,
-    onToolHistoryCleared,
+    onOnlineHistoryCleared,
     onOfflineHistoryCleared,
     offlineHistoryBusy = false,
 }: ChatSettingsPanelProps) {
@@ -450,7 +451,7 @@ export function ChatSettingsPanel({
     });
 
     const [clearScope, setClearScope] = useState<'online' | 'offline' | null>(null);
-    const [clearRange, setClearRange] = useState<7 | 30 | 'all'>('all');
+    const [clearRange, setClearRange] = useState<ChatHistoryRetention>(7);
     const [clearConfirm, setClearConfirm] = useState(false);
     const [clearAt, setClearAt] = useState(0);
     const [showConfirmClearTools, setShowConfirmClearTools] = useState(false);
@@ -851,14 +852,20 @@ export function ChatSettingsPanel({
 
     const handleClearHistory = () => {
         if (!clearScope || (clearScope === 'offline' && offlineHistoryBusy)) return;
-        if (clearScope === 'online') deleteChatMessagesInRange(session.id, clearRange, clearAt);
-        else { deleteChatOfflineTurnsInRange(session.id, clearRange, clearAt); onOfflineHistoryCleared?.(); }
-        setClearConfirm(false); setClearScope(null);
+        if (clearScope === 'online') {
+            deleteChatMessagesWithRetention(session.id, clearRange, clearAt);
+            onOnlineHistoryCleared?.();
+        } else {
+            deleteChatOfflineTurnsWithRetention(session.id, clearRange, clearAt);
+            onOfflineHistoryCleared?.();
+        }
+        setClearConfirm(false);
+        setClearScope(null);
     };
 
     const handleClearToolHistory = () => {
         clearChatSessionToolHistory(session.id);
-        onToolHistoryCleared?.();
+        onOnlineHistoryCleared?.();
         setShowConfirmClearTools(false);
     };
 
@@ -1580,7 +1587,7 @@ export function ChatSettingsPanel({
                             <span className="menu-desc">切换到文本协议 API 前使用</span>
                         </div>
                     </button>
-                    {(['online', 'offline'] as const).map(scope => <button key={scope} className="menu-item" disabled={scope === 'offline' && offlineHistoryBusy} onClick={() => { setClearScope(scope); setClearRange('all'); setClearConfirm(false); }}><ChatInfoIcon icon={Trash2} color="var(--c-danger)"/><div className="menu-label-group"><span className="menu-label menu-label-danger">清空{scope === 'online' ? '线上' : '线下'}记录</span><span className="menu-desc">{scope === 'offline' && offlineHistoryBusy ? '线下回复生成中，完成后再清空' : '选择最近7天、最近30天或全部记录'}</span></div></button>)}
+                    {(['online', 'offline'] as const).map(scope => <button key={scope} className="menu-item" disabled={scope === 'offline' && offlineHistoryBusy} onClick={() => { setClearScope(scope); setClearRange(7); setClearConfirm(false); }}><ChatInfoIcon icon={Trash2} color="var(--c-danger)"/><div className="menu-label-group"><span className="menu-label menu-label-danger">清空{scope === 'online' ? '线上' : '线下'}记录</span><span className="menu-desc">{scope === 'offline' && offlineHistoryBusy ? '线下回复生成中，完成后再清空' : '可保留最近 7 天、30 天，或全部删除'}</span></div></button>)}
                     <button
                         className="menu-item"
                         disabled={offlineHistoryBusy}
@@ -1799,8 +1806,40 @@ export function ChatSettingsPanel({
             {/* Modal: Screen Effects */}
             {showScreenEffects && <ScreenEffectSettingsModal onClose={() => setShowScreenEffects(false)} />}
 
-            {clearScope && !clearConfirm && <ContentDialog title={`清空${clearScope === 'online' ? '线上' : '线下'}记录`} confirmLabel="下一步" onCancel={() => setClearScope(null)} onConfirm={() => { setClearAt(Date.now()); setClearConfirm(true); }}><div className="flex flex-col gap-2" role="radiogroup" aria-label="删除时间范围">{([{ value: 7, label: '最近7天' }, { value: 30, label: '最近30天' }, { value: 'all', label: '全部记录' }] as const).map(option => <label className="menu-item" key={option.value}><input type="radio" name="chat-clear-range" checked={clearRange === option.value} onChange={() => setClearRange(option.value)}/><span className="menu-label">{option.label}</span></label>)}</div><p className="menu-desc">最近7天／30天会删除这段时间内的记录，更早的记录保留；仅影响当前会话的{clearScope === 'online' ? '线上消息' : '线下轮次及对应短期记忆事件'}。</p></ContentDialog>}
-            {clearScope && clearConfirm && <ConfirmDialog title={`确认删除${clearScope === 'online' ? '线上' : '线下'}${clearRange === 'all' ? '全部记录' : `最近${clearRange}天记录`}？`} message="仅删除当前会话所选范围，不影响另一种模式及已保存的长期记忆。删除后无法恢复。" variant="danger" confirmLabel="确认删除" onConfirm={handleClearHistory} onCancel={() => setClearConfirm(false)}/>}
+            {clearScope && !clearConfirm && (
+                <ContentDialog
+                    title={`清空${clearScope === 'online' ? '线上' : '线下'}记录`}
+                    confirmLabel="下一步"
+                    onCancel={() => setClearScope(null)}
+                    onConfirm={() => { setClearAt(Date.now()); setClearConfirm(true); }}
+                >
+                    <div className="flex flex-col gap-2" role="radiogroup" aria-label="聊天记录保留范围">
+                        {([
+                            { value: 7, label: '保留最近 7 天' },
+                            { value: 30, label: '保留最近 30 天' },
+                            { value: 'all', label: '全部删除' },
+                        ] as const).map(option => (
+                            <label className="menu-item" key={option.value}>
+                                <input type="radio" name="chat-clear-range" checked={clearRange === option.value} onChange={() => setClearRange(option.value)} />
+                                <span className="menu-label">{option.label}</span>
+                            </label>
+                        ))}
+                    </div>
+                    <p className="menu-desc">
+                        选择保留天数后会删除更早的记录。仅影响当前会话的{clearScope === 'online' ? '线上消息' : '线下轮次及对应短期记忆事件'}。
+                    </p>
+                </ContentDialog>
+            )}
+            {clearScope && clearConfirm && (
+                <ConfirmDialog
+                    title={`删除${clearScope === 'online' ? '线上' : '线下'}${clearRange === 'all' ? '全部记录' : `${clearRange} 天前的记录`}？`}
+                    message="仅删除当前会话所选范围，不影响另一种模式及已保存的长期记忆。删除后无法恢复。"
+                    variant="danger"
+                    confirmLabel="确认删除"
+                    onConfirm={handleClearHistory}
+                    onCancel={() => setClearConfirm(false)}
+                />
+            )}
 
             {/* Modal: Confirm Clear Tool History */}
             {showConfirmClearTools && (

@@ -30,7 +30,7 @@ import {
 } from "./tool-storage";
 import { executeCustomAppToolCall } from "./custom-app-tool-runtime";
 import { characterWorkspace, agentComputerRequest, isAgentComputerConfigured } from "./agent-computer";
-import { HEALTH_ACTIVITY_CAPABILITY_ID, REVERSE_PHONE_CAPABILITY_ID, CHARACTER_ECONOMY_CAPABILITY_ID, AGENT_COMPUTER_CAPABILITY_ID, CHECK_IN_REQUEST_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, DEVICE_ACTION_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MEMO_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, PERCEPTION_READ_CAPABILITY_ID, PHONE_WIDGET_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, SYSTEM_CALENDAR_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
+import { CHAT_APP_LOCK_CAPABILITY_ID, CHAT_APP_LOCK_TOOL_NAME, HEALTH_ACTIVITY_CAPABILITY_ID, REVERSE_PHONE_CAPABILITY_ID, CHARACTER_ECONOMY_CAPABILITY_ID, AGENT_COMPUTER_CAPABILITY_ID, CHECK_IN_REQUEST_CAPABILITY_ID, CALENDAR_MANAGEMENT_CAPABILITY_ID, DEVICE_ACTION_CAPABILITY_ID, LOCAL_DATA_LIBRARY_CAPABILITY_ID, MEMORY_WRITE_CAPABILITY_ID, MEMO_CAPABILITY_ID, MUSIC_CONTROL_CAPABILITY_ID, NOTE_WALL_CAPABILITY_ID, PERCEPTION_READ_CAPABILITY_ID, PHONE_WIDGET_CAPABILITY_ID, REALITY_BRIDGE_CAPABILITY_ID, SEND_FILE_CAPABILITY_ID, SYSTEM_CALENDAR_CAPABILITY_ID, TIMED_WAKE_CAPABILITY_ID, TOOLBOX_MANAGEMENT_CAPABILITY_ID, getInternalCapability } from "./internal-capability-storage";
 import {
     checkQueryCooldown,
     describeStatusByFocus,
@@ -40,6 +40,7 @@ import {
     loadPerceptionStatus,
     markQueryPerformed,
 } from "./perception";
+import { runChatAppLock } from "./chat-app-lock";
 import { notifyDeviceAction, runDeviceAction } from "./device-action";
 import { renderWidgetHtml } from "./widget/template";
 import { canGenerateAvatar, generateWidgetAvatar } from "./widget/avatar";
@@ -944,6 +945,22 @@ async function executeInternalTool(call: ToolCall, context?: ToolExecutionContex
             : { name: call.name, success: true, data: result || "今天暂无已授权的运动或训练记录", userNotice: "查看了今日运动" };
     }
     if (call.name === "查看手机状态") return executePerceptionReadTool(call, context);
+    if (call.name === CHAT_APP_LOCK_TOOL_NAME) {
+        const capability = getInternalCapability(CHAT_APP_LOCK_CAPABILITY_ID);
+        const chatContext = (context?.appId === "chat" && context.sourceEngine === "chat")
+            || (context?.appId === "group_chat" && context.sourceEngine === "group_chat");
+        if (!capability?.enabled || capability.mode !== "auto" || !chatContext) {
+            const error = "请先在聊天工具箱中启用「锁应用」";
+            return { name: call.name, success: false, error, userNotice: error };
+        }
+        const outcome = runChatAppLock(call.args || {});
+        if (!outcome.ok) {
+            const error = outcome.reason || "安卓壳未能启动应用锁";
+            return { name: call.name, success: false, error, userNotice: `锁应用失败：${error}` };
+        }
+        const message = outcome.message || "已启动应用锁";
+        return { name: call.name, success: true, data: message, userNotice: message };
+    }
     if (call.name === "操作手机设备") return executeDeviceActionTool(call, context);
     if (call.name === "查看系统日程") return executeSystemCalendarReadTool(call);
     if (call.name === "写入系统日历") return executeSystemCalendarWriteTool(call);

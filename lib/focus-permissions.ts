@@ -1,5 +1,5 @@
 import { kvGet, kvSetAsync, registerKvMigration } from "./kv-db";
-import { appLockStop, focusLockStop, focusLockScheduleCancel, setDnd } from "./device-action/bridge";
+import { appLockStop, focusLockStop, focusLockScheduleCancel, setDnd, stopChatAppLock } from "./device-action/bridge";
 const KEY = "ai_phone_focus_device_lock_v1";
 const SCHEDULES = "ai_phone_focus_lock_schedules_v1";
 const DND = "ai_phone_focus_dnd_owned_v1";
@@ -15,7 +15,7 @@ export async function rememberFocusDnd(on: boolean): Promise<void> { await kvSet
 export async function setFocusDeviceLockEnabled(enabled: boolean): Promise<void> {
   // Revocation must release active locks even if a settings write later fails.
   if (!enabled) {
-    appLockStop(); focusLockStop();
+    appLockStop(); focusLockStop(); stopChatAppLock();
     for (const id of schedules()) focusLockScheduleCancel(id);
     if (kvGet(DND) === "true") setDnd(false);
     await kvSetAsync(SCHEDULES, "[]"); await kvSetAsync(DND, "false");

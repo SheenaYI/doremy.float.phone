@@ -21,9 +21,13 @@ import {
 } from "@/lib/tool-storage";
 import { CUSTOM_APPS_UPDATED_EVENT, loadInstalledCustomApps, saveInstalledCustomAppsAsync } from "@/lib/custom-app-storage";
 import { loadCustomAppChatTools, type RegisteredCustomAppExtension } from "@/lib/custom-app-sdk-registry";
+import { getChatAppLockApps, openSystemSettings, stopChatAppLock } from "@/lib/device-action/bridge";
+import { loadChatAppLockTarget, saveChatAppLockTarget } from "@/lib/chat-app-lock";
+import { isFocusDeviceLockEnabled } from "@/lib/focus-permissions";
 import type { CustomAppToolDefinition } from "@/lib/custom-app-types";
 import { downloadFile } from "@/lib/download-utils";
 import {
+    CHAT_APP_LOCK_CAPABILITY_ID,
     REVERSE_PHONE_CAPABILITY_ID,
     CALENDAR_MANAGEMENT_CAPABILITY_ID,
     AGENT_COMPUTER_CAPABILITY_ID,
@@ -208,6 +212,7 @@ export function ToolboxSettings() {
         persistMcp(mcpServers.map(s => s.id === id ? { ...s, ...updates, updatedAt: Date.now() } : s));
     }
     function updateInternalCapability(id: string, updates: Partial<InternalCapabilityConfig>) {
+        if (id === CHAT_APP_LOCK_CAPABILITY_ID && updates.enabled === false) stopChatAppLock();
         persistInternal(internalCapabilities.map(item => item.id === id ? { ...item, ...updates, updatedAt: Date.now() } : item));
     }
     async function updateCustomAppToolEnabled(tool: CustomAppToolEntry, enabled: boolean) {
@@ -267,7 +272,7 @@ export function ToolboxSettings() {
     }
 
     function isAutoOnlyInternalCapability(id: string): boolean {
-        return id === NOTE_WALL_CAPABILITY_ID || id === MUSIC_CONTROL_CAPABILITY_ID || id === CALENDAR_MANAGEMENT_CAPABILITY_ID || id === LOCAL_DATA_LIBRARY_CAPABILITY_ID || id === TOOLBOX_MANAGEMENT_CAPABILITY_ID;
+        return id === CHAT_APP_LOCK_CAPABILITY_ID || id === NOTE_WALL_CAPABILITY_ID || id === MUSIC_CONTROL_CAPABILITY_ID || id === CALENDAR_MANAGEMENT_CAPABILITY_ID || id === LOCAL_DATA_LIBRARY_CAPABILITY_ID || id === TOOLBOX_MANAGEMENT_CAPABILITY_ID;
     }
 
     function getAutoOnlyCapabilityDetail(id: string): string {
@@ -1674,6 +1679,9 @@ export function ToolboxSettings() {
             {editInternalId && (() => {
                 const capability = internalCapabilities.find(item => item.id === editInternalId);
                 if (!capability) return null;
+                if (capability.id === CHAT_APP_LOCK_CAPABILITY_ID) {
+                    return <ChatAppLockSettings onClose={() => setEditInternalId(null)} />;
+                }
                 if (isAutoOnlyInternalCapability(capability.id)) {
                     return (
                         <ContentDialog
@@ -1954,5 +1962,39 @@ function FixedParamsEditor({
                 <Plus size={14} /> 添加
             </button>
         </div>
+    );
+}
+
+function ChatAppLockSettings({ onClose }: { onClose: () => void }) {
+    const [apps] = useState(() => getChatAppLockApps());
+    const [target, setTarget] = useState(loadChatAppLockTarget);
+    const [stopped, setStopped] = useState(false);
+
+    return (
+        <ContentDialog title="锁应用" confirmLabel="完成" cancelLabel="" onConfirm={onClose} onCancel={onClose}>
+            <div className="flex flex-col gap-3">
+                <p className="menu-desc">聊天和现实桥都只会锁定你在这里选定的应用。默认锁定 25 分钟，期间尝试打开该应用会返回桌面。</p>
+                {apps.ok ? (
+                    <>
+                        <label className="flex flex-col gap-1">
+                            <span className="menu-label">允许锁定的应用</span>
+                            <Select value={apps.apps.some(app => app.package === target) ? target : ""} onChange={event => {
+                                saveChatAppLockTarget(event.target.value);
+                                setTarget(event.target.value);
+                                setStopped(false);
+                            }}>
+                                <option value="">请选择应用</option>
+                                {[...apps.apps].sort((a, b) => a.label.localeCompare(b.label, "zh-CN")).map(app => (
+                                    <option key={app.package} value={app.package}>{app.label} · {app.package}</option>
+                                ))}
+                            </Select>
+                        </label>
+                        {!isFocusDeviceLockEnabled() && <p className="menu-desc">请先在设置 → 操作设备中开启「允许专注锁应用」。</p>}
+                        <button type="button" className="ui-btn ui-btn-outline" onClick={() => openSystemSettings("accessibility")}>打开 Android 无障碍设置</button>
+                        <button type="button" className="ui-btn ui-btn-outline" onClick={() => setStopped(stopChatAppLock())}>{stopped ? "已解除锁定" : "解除当前锁定"}</button>
+                    </>
+                ) : <p className="menu-desc">{apps.reason}</p>}
+            </div>
+        </ContentDialog>
     );
 }

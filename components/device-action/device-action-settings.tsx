@@ -160,7 +160,7 @@ export function DeviceActionSettings({ onNotice }: { onNotice?: (msg: string) =>
             <div className="menu-item" style={{ cursor: "default" }}>
               <div className="menu-label-group">
                 <span className="menu-label">允许专注锁应用</span>
-                <span className="menu-desc">全局权限，默认关闭。允许专注陪伴请求原生锁应用与勿扰；关闭时会停止当前锁应用。网页与旧版 APK 不支持的能力会显示不可用。</span>
+                <span className="menu-desc">全局权限，默认关闭。允许专注陪伴请求原生锁应用与勿扰，也授权聊天工具箱使用原生应用锁。关闭时会停止当前锁定。网页与旧版 APK 不支持的能力会显示不可用。</span>
               </div>
               <Toggle label="允许专注锁应用" checked={focusLock} disabled={focusBusy} onChange={enabled => {
                 setFocusBusy(true); setFocusError("");

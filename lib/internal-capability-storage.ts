@@ -21,6 +21,8 @@ export const TIMED_WAKE_CAPABILITY_ID = "timed_wake";
 export const REALITY_BRIDGE_CAPABILITY_ID = "reality_bridge_send";
 export const HEALTH_ACTIVITY_CAPABILITY_ID = "health_activity";
 export const PERCEPTION_READ_CAPABILITY_ID = "perception_read";
+export const CHAT_APP_LOCK_CAPABILITY_ID = "chat_app_lock";
+export const CHAT_APP_LOCK_TOOL_NAME = "锁应用";
 export const DEVICE_ACTION_CAPABILITY_ID = "device_action";
 export const SYSTEM_CALENDAR_CAPABILITY_ID = "system_calendar";
 export const PHONE_WIDGET_CAPABILITY_ID = "phone_widget";
@@ -42,6 +44,7 @@ export const RESERVED_INTERNAL_TOOL_NAMES: string[] = [
     "查看手机状态",
     "查看运动",
     "操作手机设备",
+    CHAT_APP_LOCK_TOOL_NAME,
     "查看系统日程",
     "写入系统日历",
     "写入记忆",
@@ -1473,6 +1476,15 @@ const BUILTIN_INTERNAL_CAPABILITIES: InternalCapabilityConfig[] = [
         updatedAt: 0,
     },
     {
+        id: CHAT_APP_LOCK_CAPABILITY_ID,
+        name: CHAT_APP_LOCK_TOOL_NAME,
+        description: "临时拦截用户在聊天工具箱中选定的安卓应用。仅在用户明确要求时使用。",
+        enabled: false,
+        mode: "auto",
+        createdAt: 0,
+        updatedAt: 0,
+    },
+    {
         id: DEVICE_ACTION_CAPABILITY_ID,
         name: "操作手机设备",
         description: "在{{user}}的真实手机上做一件小事：开关手电筒、调音量、调屏幕亮度、开关勿扰。会真的生效且改动是持久的，所以要想清楚再用。",
@@ -1798,6 +1810,19 @@ export function getInternalCapabilityToolDefinition(capability: InternalCapabili
             description: capability.description,
             parameterSchema: PERCEPTION_READ_PARAMETER_SCHEMA,
             usageGuide: PERCEPTION_READ_USAGE_GUIDE,
+        };
+    }
+    if (capability.id === CHAT_APP_LOCK_CAPABILITY_ID) {
+        return {
+            name: CHAT_APP_LOCK_TOOL_NAME,
+            description: capability.description,
+            parameterSchema: JSON.stringify({
+                type: "object",
+                properties: {
+                    minutes: { type: "integer", minimum: 1, maximum: 120, default: 25, description: "锁定分钟数，默认 25 分钟" },
+                },
+            }),
+            usageGuide: '仅按用户明确要求调用，例如 [执行动作:锁应用({"minutes":25})]。锁定目标由用户在聊天工具箱中选定。',
         };
     }
     if (capability.id === DEVICE_ACTION_CAPABILITY_ID) {
