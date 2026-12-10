@@ -1431,16 +1431,71 @@ function focusHit(q) {
 /* ==========================================================
    专注会话
    ========================================================== */
+function focusPlanSnapshot(plan) {
+  return (plan || []).map(task => ({
+    content: task.content, est: Number(task.est) || 0, done: !!task.done
+  }));
+}
+function pendingFocusPlan() {
+  return (cfg('lastPlan') || []).filter(task => task.content && !task.done);
+}
+async function syncNextFocusPlan(s, bind = false) {
+  const id = s.id || s.dbId;
+  const previousId = S.settings.lastPlanSessionId;
+  if (!id || (!bind && previousId !== id)) return;
+  const previousPlan = S.settings.lastPlan;
+  const plan = focusPlanSnapshot(s.plan);
+  if (!bind && JSON.stringify(previousPlan) === JSON.stringify(plan)) return;
+  S.settings.lastPlanSessionId = id;
+  S.settings.lastPlan = plan;
+  try { await saveSettings(true); }
+  catch (e) {
+    if (S.settings.lastPlan === plan) {
+      S.settings.lastPlanSessionId = previousId;
+      S.settings.lastPlan = previousPlan;
+    }
+    throw e;
+  }
+}
+async function restoreNextFocusPlan() {
+  const sourceId = S.settings.lastPlanSessionId;
+  const history = S.sessions || [];
+  let source;
+  if (sourceId) {
+    source = history.find(s => (s.id || s.dbId) === sourceId);
+  } else {
+    // 旧版只保存过任务标题。按原有顺序匹配最近一次专注，区分同名任务。
+    const plan = S.settings.lastPlan || [];
+    if (!plan.length) return;
+    source = history.filter(s => !s.scheduledAuto && s.plan?.length === plan.length
+      && s.plan.every((task, index) => task.content === plan[index].content))
+      .sort((a, b) => (b.createdAt || b.startAt) - (a.createdAt || a.startAt))[0];
+  }
+  if (source) await syncNextFocusPlan(source, !sourceId);
+}
+function indexFocusSession(s) {
+  const id = s.id || s.dbId;
+  const sessions = S.sessions || [];
+  if (!id) return;
+  const index = sessions.findIndex(item => (item.id || item.dbId) === id);
+  if (index < 0) S.sessions = sessions.concat(s);
+  else sessions[index] = s;
+}
 let sessTimer = null;
-function saveSession(now) {
-  const s = S.session; if (!s) return Promise.resolve();
+function saveSession(now, s = S.session) {
+  if (!s) return Promise.resolve();
   const run = async () => {
     const key = s.id || s.dbId; if (!key) return;
     const copy = JSON.parse(JSON.stringify(s));
     delete copy.wallpaperData;
-    await DB.update(T.SESSION, key, { data: copy });
+    if (!await DB.update(T.SESSION, key, { data: copy })) throw new Error('专注记录保存失败');
+    indexFocusSession(s);
+    await syncNextFocusPlan(s);
   };
-  if (now) { if (sessTimer) clearTimeout(sessTimer); sessTimer = null; return run(); }
+  if (now) {
+    if (s === S.session && sessTimer) { clearTimeout(sessTimer); sessTimer = null; }
+    return run();
+  }
   if (sessTimer) clearTimeout(sessTimer);
   sessTimer = setTimeout(run, 250);
   return Promise.resolve();
@@ -2225,16 +2280,15 @@ async function consumeScheduledFocus() {
       charIds, focusMin: minutes, breakMin: 0, cycles: 1, cycle: 1, phase: 'focus',
       phaseEndsAt: endAt, totalFocusSec: focusSec, paused: false,
       plan: [{ content: task, est: 0, done: false }], extraTasks: [], selfTasks: [], violations: [], msgs: [],
-      status: 'passed', scheduledAuto: true, autoSettled: true,
+      status: 'passed', scheduledAuto: true, autoSettled: true, apptId: appt?.id || '',
       summary: '定时锁机完成 ' + Math.round(focusSec / 60) + ' 分钟（自动结算）'
     };
     const saved = await DB.create(T.SESSION, { data: sess });
     if (saved) sess.id = saved.id;
-    S.sessions = (S.sessions || []).concat([sess]);
+    indexFocusSession(sess);
     if (appt) { appt.status = 'done'; appt.note = '定时锁机已自动完成'; await updateAppt(appt); }
     const mins = Math.round(focusSec / 60);
-    const earn = Math.max(1, Math.round(mins * coinRate() * (1 + coinBonus() / 100)));
-    await coinAdd(earn, '定时锁机完成的专注 ' + mins + ' 分钟');
+    const earn = await settleFocusCredit(cid, mins, saved?.id ? 'focus-review:' + saved.id + ':1' : undefined);
     await addPublic('task', `定时锁机：${task} · ${mins} 分钟（自动结算）`, cid, { sessionId: sess.id });
     await syncTimeline(cid, `定时锁机自动完成了 ${mins} 分钟的专注：${task}。`, 'scheduled_focus_done', {});
     toast('⏱ 已补录定时锁机：' + mins + ' 分钟，专注币 +' + earn);
@@ -2252,7 +2306,7 @@ async function consumeScheduledFocus() {
     startedAt: startAt,
     phaseEndsAt: endAt,
     totalFocusSec: Math.max(0, Math.round((now - startAt) / 1000)),
-    scheduledAuto: true
+    scheduledAuto: true, apptId: appt?.id || ''
   });
 }
 async function startSession(o) {
@@ -2287,6 +2341,7 @@ async function startSession(o) {
     phaseEndsAt: Number(o.phaseEndsAt) || (startedAt + (Number(o.focusMin) || 25) * 60000),
     totalFocusSec: Math.max(0, Number(o.totalFocusSec) || 0), paused: false, pausedAt: 0, pauseReason: '', excuseUsed: 0,
     scheduledAuto: !!o.scheduledAuto,
+    inviteId: o.inviteId || '', apptId: o.apptId || '',
     plan: plan.map(t => ({ content: t.content.trim(), est: Number(t.est) || 0, done: false })),
     extraTasks: [], violations: [], msgs: [], selfTasks: [],
     lastMsgAt: Date.now(), lastSelfAt: Date.now(), status: 'running',
@@ -2296,8 +2351,10 @@ async function startSession(o) {
     wallpaperData: '', wallpaperRef: '', wallpaperLoading: false, wallpaperError: '', albumId: ''
   };
   const rec = await DB.create(T.SESSION, { data: s });
-  if (rec) s.id = rec.id;
+  if (!rec?.id) { toast('未能创建专注记录，请重试'); return null; }
+  s.id = rec.id;
   S.session = s; S.lastTick = Date.now();
+  if (o.rememberPlan) await syncNextFocusPlan(s, true);
   startTicking(); await saveSession(true);
   pushMsg(s, 'sys', `专注开始 · ${s.charIds.length || 1} 位角色陪伴 · 第 1/${cycles} 轮`);
   await genSelfTasks(s);
@@ -2355,13 +2412,12 @@ async function onPhaseEnd() {
   const s = S.session; if (!s) return;
   if (s.phase === 'focus' && s.scheduledAuto) {
     const mins = Math.max(1, Math.round((s.totalFocusSec || Math.max(60, (Date.now() - (s.startAt || Date.now())) / 1000)) / 60));
-    const earn = Math.max(1, Math.round(mins * coinRate() * (1 + coinBonus() / 100)));
     s.status = 'passed'; s.autoSettled = true; s.endAt = Date.now();
     s.totalFocusSec = Math.max(s.totalFocusSec || 0, mins * 60);
     s.summary = '定时锁机完成 ' + mins + ' 分钟（自动结算）';
     await releaseAssistLock(); stopTicking();
-    await coinAdd(earn, '定时锁机完成的专注 ' + mins + ' 分钟');
     const cid = pickOneChar(s.charIds);
+    const earn = await settleFocusCredit(cid, mins, s.id ? 'focus-review:' + s.id + ':1' : undefined);
     await addPublic('task', `定时锁机完成：${mins} 分钟（自动结算）`, cid, { sessionId: s.id });
     await syncTimeline(cid, `定时锁机自动完成了 ${mins} 分钟专注，已自动结算。`, 'scheduled_focus_done', {});
     await saveSession(true); toast('⏱ 定时锁机完成：' + mins + ' 分钟，专注币 +' + earn); render();
@@ -4970,7 +5026,7 @@ VIEWS.home = function () {
   const rounds = sum(today.map(x => x.cycle || 0));
   const vio = sum(today.map(x => (x.violations || []).filter(v => !v.excused).length));
   const pend = pendingPunish(), rews = pendingRewards(), chars = activeChars();
-  const plan = running ? s.plan : (cfg('lastPlan') || []);
+  const plan = running ? s.plan : pendingFocusPlan();
   const doneN = plan.filter(t => t.done).length;
   return `
   ${heroHTML(running, s)}
@@ -5059,13 +5115,13 @@ VIEWS.home = function () {
       <button class="btn sm ${rd ? 'primary' : 'ghost'}" data-act="${rd ? 'wishFinish' : 'gotoView'}" data-id="${esc(c.id)}" data-view="bond">${rd ? '让它实现' : '明细'}</button></div>
       <div class="bar mt8"><i style="width:${wishPct(w)}%"></i></div>
       <div class="tiny mt6">${rd ? '攒够了 ' + wishMinText(need) + '，去让它实现' : '你们一起攒了 ' + p + ' / ' + need + ' 分钟 · 还差 ' + wishMinText(wishLeftMin(w))}</div>
-      <div class="tiny mt6" style="color:var(--dim2)">只有通过考核的专注会推进它；进度只增不减，不会倒退。</div></div>`;
+      <div class="tiny mt6" style="color:var(--dim2)">完成结算的专注会推进它，答题通过和跳过答题都计入。</div></div>`;
     })()}
   <div class="card tight"><div class="row between">
     <div class="grow"><div class="tiny">专注币</div>
       <div style="font-size:14.5px">🪙 ${coinBal()} 点${(Number(cfg('freePass')) || 0) ? ' · 免罚卡 ' + (Number(cfg('freePass')) || 0) + ' 张' : ''}</div></div>
     <button class="btn sm ghost" data-act="gotoView" data-view="coin">去兑换</button></div>
-    <div class="tiny mt6">通过考核的专注按分钟折算成币，可以换免罚卡、专属壁纸、或者让 TA 兑现一个愿望。</div></div>
+    <div class="tiny mt6">完成的专注按分钟折算成币，可以换免罚卡、专属壁纸、或者让 TA 兑现一个愿望。</div></div>
   ${notesBottleLine()}
   <div class="card"><h3>去哪找什么</h3>
     <div class="tiny mt6">同类功能已经收到一个地方了 —— 点进去页顶有标签切换，不用再来回找。</div>
@@ -5115,8 +5171,8 @@ function fpDefaultName(d) {
 function fpShow() { if (modalStack.length) { closeAllSheets(); ACTIONS.fpManage(); } else render(); }
 function initDraft() {
   const st = S.settings;
-  const plan = ((st.lastPlan && st.lastPlan.length) ? st.lastPlan : [{ content: '', est: '' }])
-    .map(t => ({ content: t.content || '', est: t.est || '' }));
+  const plan = pendingFocusPlan().map(t => ({ content: t.content, est: t.est || '' }));
+  if (!plan.length) plan.push({ content: '', est: '' });
   S.draft = {
     charIds: (st.charIds || []).slice(), focusMin: st.focusMin || 25, breakMin: st.breakMin || 5,
     cycles: st.cycles || 4, reviewEvery: st.reviewEvery || 'focus', plan: plan,
@@ -5783,11 +5839,11 @@ VIEWS.review = function () {
       <div class="row mt10" style="gap:8px">
         <button class="btn sm primary grow" data-act="reviewRetry">再试一次</button>
         <button class="btn sm grow" data-act="gotoView" data-view="qbank">去题库加题</button></div>
-      <button class="btn sm ghost block mt8" data-act="reviewSkip">跳过校验，结算基础专注币</button>
+      <button class="btn sm ghost block mt8" data-act="reviewSkip">跳过答题并结算</button>
       <div class="tiny mt6">想彻底避免：把「我的 → 考核参数 → 题目来源」设为 AI 出题，或先在题库里放几道题当底。</div>
     </div>` : ''}
     <div class="card"><h3>① 填写反馈与总结</h3>
-      <div class="sub">可以填写总结并出题，也可以直接跳过，按专注时长结算基础专注币。</div>
+      <div class="sub">可以填写总结并出题，也可以直接结算本轮专注时长、专注币和心愿进度。</div>
       <label class="fl">本次学习反馈（状态如何、卡在哪）</label>
       <textarea data-in="reviewFeedback" placeholder="例如：前半段状态不错，后半段有点困">${esc(S.draft.reviewFeedback || '')}</textarea>
       <label class="fl">学习总结（出题时必填；也可跳过）</label>
@@ -5800,7 +5856,7 @@ VIEWS.review = function () {
       </div>
       ${cfg('quizFocus') ? `<div class="tiny mt6" style="color:var(--teal)">这次会围着你写的方向出题${(cfg('quizFocusMode') || 'focus') === 'mix' ? '（约一半落在这个范围）' : ''}。</div>` : ''}
       <div class="tiny mt6">任务完成度：${doneN}/${s.plan.length}（可在专注页勾选）· 校验时机：${s.reviewEvery === 'session' ? '整段结束校验' : '每轮校验（第 ' + (s.cycle || 1) + '/' + s.cycles + ' 轮结束时触发）'}</div>
-      <button class="btn ghost block mt14" data-act="reviewSkip">跳过答题，完成本次专注</button>
+      <button class="btn ghost block mt14" data-act="reviewSkip">跳过答题，结算本轮专注</button>
       <button class="btn primary block mt14" data-act="reviewSubmit" ${S.loading === 'review' ? 'disabled' : ''}>${S.loading === 'review' ? '正在生成题目…' : '② 出题校验'}</button>
       <div class="tiny center mt10">${S.loading === 'review' ? '<span class="spin"></span> AI 正在按你的总结与薄弱点出题，题干和答案会一起写进题库。请勿重复点击。' : '题目由 AI 生成并把标准答案一起写进题库；提交后判分在本地瞬时完成。'}</div>
     </div>`;
@@ -5812,7 +5868,7 @@ VIEWS.review = function () {
       <div class="mt10">${R.questions.map((qx, i) => `<div class="q"><div class="qt">${qNoText(qx, i)} ${esc(qx.q)}</div>
         ${qInputHTML(qx, i, R.answers, 'pickOpt')}</div>`).join('')}</div>
       <button class="btn primary block" data-act="gradeNow">提交答卷</button>
-      <button class="btn ghost block mt8" data-act="reviewSkip">不答题，结算基础专注币</button></div>`;
+      <button class="btn ghost block mt8" data-act="reviewSkip">不答题，照常结算</button></div>`;
   }
   const cid = pickOneChar(s.charIds);
   return head + `
@@ -5848,8 +5904,8 @@ VIEWS.reward = function () {
   return `
   <div class="card glow" style="text-align:center;background:linear-gradient(160deg,rgba(94,234,212,.16),rgba(124,140,255,.1));border-color:rgba(94,234,212,.35)">
     <div style="font-size:46px">🏆</div>
-    <div style="font-size:19px;font-weight:700;margin-top:6px">考核通过 · 任务生效</div>
-    <div class="tiny mt6">答对 ${R.right}/${R.total}（${Math.round(R.rate)}%）${wrong ? ' · 错题 ' + wrong + ' 道已入私密库' : ' · 全对'}</div>
+    <div style="font-size:19px;font-weight:700;margin-top:6px">${R.skipped ? '专注完成 · 奖励已结算' : '考核通过 · 任务生效'}</div>
+    <div class="tiny mt6">${R.skipped ? '已结算 ' + R.settledMinutes + ' 分钟专注' : `答对 ${R.right}/${R.total}（${Math.round(R.rate)}%）${wrong ? ' · 错题 ' + wrong + ' 道已入私密库' : ' · 全对'}`}</div>
   </div>
   ${s.wallpaperData ? `<div class="card" style="padding:8px">
       <img src="${s.wallpaperData}" style="width:100%;border-radius:14px;display:block" alt="">
@@ -7095,7 +7151,7 @@ VIEWS.invite = function () {
   }
   const planMode = S.draft.invitePlan === 'book' ? 'book' : 'now';
   const mins = S.draft.inviteMin != null ? S.draft.inviteMin : Number(cfg('focusMin') || 25);
-  const presets = ((cfg('lastPlan') || []).map(t => t.content).filter(Boolean)).slice(0, 5);
+  const presets = pendingFocusPlan().map(t => t.content).slice(0, 5);
   const d0 = inviteDefaultDate();
   const defDate = S.draft.inviteDate || d0.date;
   const defTime = S.draft.inviteTime || d0.time;
@@ -7733,10 +7789,10 @@ VIEWS.me = function () {
   <div class="card"><div class="row between"><h3>💞 TA 的心愿</h3>
     <button class="btn sm" data-act="gotoView" data-view="bond">去查看</button></div>
     <div class="tiny mt6">${esc(wishBrief(anyCharId()))}</div>
-    <div class="tiny mt6">TA 心底有一件一直想要的事，只有你陪他一起攒够专注时间才会实现。只有通过考核的专注能推进它；你没做到，他那边也跟着退（连坐）。</div></div>
+    <div class="tiny mt6">TA 心底有一件一直想要的事，只有你陪他一起攒够专注时间才会实现。答题通过或跳过答题，都按完成的专注时长推进心愿。</div></div>
   <div class="card"><div class="row between"><h3>🪙 专注币</h3>
     <button class="btn sm" data-act="gotoView" data-view="coin">去兑换</button></div>
-    <div class="tiny mt6">当前 ${coinBal()} 点（今日 +${coinToday()}）· 专注 1 分钟 = ${coinRate()} 点${coinBonus() ? '，通过考核再 +' + coinBonus() + '%' : ''} · 免罚卡 ${Number(cfg('freePass')) || 0} 张</div></div>
+    <div class="tiny mt6">当前 ${coinBal()} 点（今日 +${coinToday()}）· 专注 1 分钟 = ${coinRate()} 点${coinBonus() ? '，完成专注再 +' + coinBonus() + '%' : ''} · 免罚卡 ${Number(cfg('freePass')) || 0} 张</div></div>
   <div class="card"><div class="row between"><h3>🎯 目标与倒计时</h3>
     <button class="btn sm" data-act="gotoView" data-view="goals">去设置</button></div>
     <div class="tiny mt6">${esc(goalBrief())}</div></div>
@@ -8248,13 +8304,13 @@ VIEWS.help = function () {
   <details class="card"><summary><span>💞 TA 的心愿 —— 你陪他一起实现</span></summary>
     <div class="tiny" style="line-height:1.8"><b>方向是反的</b>：不是你许愿让 TA 满足你，而是 TA 心里有一件一直想要的事，只有你陪他一起投入足够多的专注时间，它才会真的实现。<br><br>
     <b>这件事由 TA 自己说</b>：点「让他说出来」，AI 会按他的人设、你们的记忆和关系生成一件「只有他才会说出口」的事，并写进他的记忆和聊天历史。你也可以「替他写一件」。<br><br>
-    <b>只有专注能推进它</b>：每通过一次考核，这段专注多少分钟就加进心愿进度。攒够需要的分钟数（默认 600 分钟，可改），就能「真正实现」—— 点下去，APP 会写出实现那一刻的画面（scene）和 TA 对你说的话（line），连同「你们一起投入了多少时间」做一张卡写进聊天室，并朗读那句话。<br><br>
+    <b>只有专注能推进它</b>：每轮专注完成结算后，实际专注分钟数会加进心愿进度。攒够需要的分钟数（默认 600 分钟，可改），就能「真正实现」—— 点下去，APP 会写出实现那一刻的画面（scene）和 TA 对你说的话（line），连同「你们一起投入了多少时间」做一张卡写进聊天室，并朗读那句话。<br><br>
     <b>只有专注能推进它</b>：睡眠、惩罚、花专注币这些都不算推进 —— 心愿只认「通过考核的专注」。而且进度只增不减：连坐已移除，失误和爽约都不会让它倒退。</div></details>
   <details class="card"><summary><span>🔗 角色自己的任务（不再连坐）</span></summary>
     <div class="tiny" style="line-height:1.8">每次专注开始，TA 也会给自己安排一件这段时间要陪你一起做的事，显示在专注页里。<br>
     <b>它的进度不受你的表现影响</b> —— 之前那套「连坐」（你的违规拖着 TA 的任务后退、心愿进度也跟着退、一轮结束还要念你一句）已经按你的要求整块去掉：不会再有进度倒退，也不会再出现「因为你，TA 差一点没做完」这类判定。</div></details>
   <details class="card"><summary><span>🪙 专注币（专注时长当货币）</span></summary>
-    <div class="tiny" style="line-height:1.8">只有<b>通过考核的那段专注</b>才折算成币：专注分钟 × 每分钟点数（默认 1）＋ 考核通过加成（默认 +20%）。没通过的轮次不给币，惩罚和睡眠也不给、不扣。<br><br>
+    <div class="tiny" style="line-height:1.8"><b>完成结算的专注</b>按分钟折算成币，并享受完成加成（默认 +20%）。答题通过和跳过答题使用同一规则。没通过的轮次不给币，惩罚和睡眠也不给、不扣。<br><br>
     能换：🎫 免罚卡 · 💬 让 TA 夸你一句 · 🖼 一张专属壁纸（进壁纸库、不上锁）· 🌠 跟 TA 提一个愿望 · 🕊 今天放你一马。<br>
     <span style="color:var(--dim2)">注：小手机钱包只支持支出，所以专注币是 APP 内部的点数，不会变成钱包里的钱。</span></div></details>
   <details class="card"><summary><span>🎯 目标倒计时 · 📈 学习报告 · 📊 专注趋势</span></summary>
@@ -8763,14 +8819,13 @@ Object.assign(ACTIONS, {
     if (!charIds.length) { toast('请先选择至少一位陪伴角色'); go('roles'); return; }
     const plan = (d.plan || []).filter(t => t.content && t.content.trim());
     S.settings.charIds = charIds.slice();
-    S.settings.lastPlan = plan.map(t => ({ content: t.content.trim(), est: Number(t.est) || 0 }));
     S.settings.focusMin = Number(d.focusMin) || 25;
     S.settings.breakMin = Number(d.breakMin) || 5;
     S.settings.cycles = Number(d.cycles) || 1;
     S.settings.reviewEvery = d.reviewEvery;
     await saveSettings(true);
     if (pendingPunish().length) { toast('请先完成未完成的惩罚'); S.lock = { punish: pendingPunish()[0] }; render(); return; }
-    await startSession({ charIds: charIds, focusMin: d.focusMin, breakMin: d.breakMin, cycles: d.cycles, plan: plan, reviewEvery: d.reviewEvery, voiceOn: cfg('voiceMode') !== 'off' });
+    await startSession({ charIds: charIds, focusMin: d.focusMin, breakMin: d.breakMin, cycles: d.cycles, plan: plan, rememberPlan: true, reviewEvery: d.reviewEvery, voiceOn: cfg('voiceMode') !== 'off' });
   },
   todoToggle: async el => {
     const s = S.session, i = Number(el.dataset.i);
@@ -9048,7 +9103,8 @@ Object.assign(ACTIONS, {
   nextRound: async () => {
     const s = S.session;
     if (!s) { toast('没有进行中的专注'); return; }
-    if (S.review) S.review.moreRounds = false;
+    S.review = null;
+    S.draft.ans = {}; S.draft.reviewFeedback = ''; S.draft.reviewSummary = '';
     const bk = Math.max(1, Number(s.breakMin) || 5);
     s.pendingBreak = false;
     s.phase = 'break';
@@ -9116,23 +9172,27 @@ Object.assign(ACTIONS, {
    ========================================================== */
 Object.assign(ACTIONS, {
   reviewGrade: async () => {
+    const s = S.session;
     const R = ensureReview();
+    if (reviewBusy) return;
     if (R.stage !== 'quiz') { toast('当前没有待提交的答卷'); return; }
     collectFillAnswers();
     Object.keys(S.draft.ans || {}).forEach(k => { R.answers[Number(k)] = S.draft.ans[k]; });
     const miss = quizMissing(R.questions, R.answers);
     if (miss.length) { toast('还有 ' + miss.length + ' 题没作答' + (R.questions.some(q => q.type === 'multi') ? '（多选题至少选一项）' : '')); return; }
     gradeQuiz(R);
-    await bumpMasteryAll(R.questions);          // 题库掌握度：答对累计、答错清零
+    reviewBusy = true;
+    try { await bumpMasteryAll(R.questions); }    // 题库掌握度：答对累计、答错清零
+    finally { reviewBusy = false; }
+    if (S.session !== s || S.review !== R) return;
     R.pass = R.rate >= Number(cfg('passRatio') || 80);
     R.weakness = R.questions.filter(q => !q.ok).map(q => ({ point: q.q.slice(0, 18), reason: '本次答错' }));
     R.advice = R.advice || localAdvice(R);
     R.reply = R.pass ? '这轮我给你过了，去休息一下。' : '这次没过，按规矩来。';
     R.replyChar = pickOneChar(S.session ? S.session.charIds : null);
     R.stage = 'result';
-    if (R.pass) { afterReview(R); go('reward'); return; }
-    render();
-    afterReview(R);
+    if (!R.pass) render();
+    if (!await afterReview(R) && R.pass) { R.stage = 'quiz'; render(); }
   },
   submitQuiz: async () => {
     const p = S.lock && S.lock.punish, q = S.quiz;
@@ -9242,63 +9302,76 @@ async function finishFocusWithoutQuiz() {
   const s = S.session;
   if (!s || s.status !== 'review' || s.pendingBreak || reviewBusy || S.loading === 'review') return;
   reviewBusy = true;
+  let confirmed;
   try {
-    const ok = await confirmBox('跳过这次校验？',
-      '本次专注会记为完成，按尚未结算的专注时长发放基础专注币。通过考核的额外奖励与心愿进度仍需完成答题。',
+    confirmed = await confirmBox('跳过答题并结算？',
+      '本轮专注会照常计入时长、发放专注币和奖励，并推进角色心愿。',
       '跳过并结算');
-    if (!ok || S.session !== s || s.status !== 'review') return;
-
-    const R = ensureReview();
-    const plan = s.plan || [];
-    const doneN = plan.filter(t => t.done).length;
-    const totalSec = Number(s.totalFocusSec) || 0;
-    const settledSec = s.coinSettledFocusSec ?? (s.reviewEvery === 'focus' ? (s.passedRounds || 0) * (s.focusMin || 0) * 60 : 0);
-    const remainingSec = Math.max(0, totalSec - settledSec);
-    if (remainingSec > 0) {
-      const mins = Math.max(1, Math.round(remainingSec / 60));
-      await coinAdd(Math.max(1, Math.round(mins * coinRate())), '免答题专注 ' + mins + ' 分钟', 'focus-skip:' + (s.id || s.dbId));
-    }
-    const previous = { status: s.status, skippedReview: s.skippedReview, reviewAt: s.reviewAt,
-      summary: s.summary, quizScore: s.quizScore, quizTotal: s.quizTotal };
-    Object.assign(s, { status: 'passed', skippedReview: true, reviewAt: Date.now(),
-      summary: R.summary || '（本次跳过了校验）', quizScore: 0, quizTotal: 0 });
-    try { await saveSession(true); } catch (e) { Object.assign(s, previous); throw e; }
-
-    Object.assign(R, { pass: true, rate: 0, total: 0, right: 0, reply: '本次专注已完成，记录已保存。' });
-    S.draft.reviewErr = '';
-    go('reward');
-    const cid = pickOneChar(s.charIds);
-    const taskText = `专注任务：${doneN}/${plan.length} 项完成，时长 ${Math.round(totalSec / 60)} 分钟，校验被跳过`;
-    await addPublic('task', taskText, cid, { sessionId: s.id });
-    await syncTimeline(cid, `${charName(cid)}陪伴的专注结束：${taskText}`, 'focus_skip_review', {});
   } finally {
     reviewBusy = false;
   }
+  if (!confirmed || S.session !== s || s.status !== 'review' || s.pendingBreak) return;
+  await afterReview(reviewWithoutQuiz(ensureReview()));
+}
+function reviewWithoutQuiz(review) {
+  return {
+    ...review,
+    stage: 'result', skipped: true, pass: true, rate: 0, total: 0, right: 0,
+    questions: [], answers: {}, weakness: [], wGroups: [], advice: '',
+    summary: review.summary || S.draft.reviewSummary || '',
+    feedback: review.feedback || S.draft.reviewFeedback || '',
+    reply: '本轮专注完成，奖励已结算。'
+  };
+}
+async function settleFocusCredit(cid, mins, receipt, alreadyPaid = 0) {
+  const earn = Math.max(0, Math.max(1, Math.round(mins * coinRate() * (1 + coinBonus() / 100))) - alreadyPaid);
+  await coinAdd(earn, '完成专注 ' + mins + ' 分钟', receipt);
+  await addWishProgress(cid, mins, '你把 ' + mins + ' 分钟真的交给了他', 'focus', receipt);
+  return earn;
 }
 async function afterReview(R) {
-  const s = S.session; if (!s || reviewBusy) return;
+  const s = S.session;
+  if (!s || reviewBusy || s.pendingBreak || (s.status !== 'review' && s.status !== 'failed' && !R.recoverLegacySkip)) return false;
   reviewBusy = true;
+  let saved = false;
   try {
     const cid = R.replyChar || pickOneChar(s.charIds);
-    try { await classifyWrong(R, cid, s); } catch (e) { R.wGroups = R.wGroups || []; }   // 先归纳知识点，再入库
-    for (let i = 0; i < R.questions.length; i++) {
-      const q = R.questions[i]; if (q.ok) continue;
-      await recordMistake(q, R.answers[i], '专注校验');
-    }
-    /* 薄弱点：先让 AI 把错题归纳成知识点再入库，不再直接堆错题原文 */
-    if (R.wGroups && R.wGroups.length) {
-      for (const g of R.wGroups) {
-        await addPrivate('weak', '【' + (g.point || '知识点') + '】' + (g.level ? g.level + ' · ' : '') + (g.why || '') + (g.tip ? '｜怎么补：' + g.tip : ''), {
-          subject: '薄弱点', point: g.point, level: g.level, why: g.why, tip: g.tip, sessionId: s.id, classified: true
-        });
+    if (!R.skipped) {
+      try { await classifyWrong(R, cid, s); } catch (e) { R.wGroups = R.wGroups || []; }   // 先归纳知识点，再入库
+      for (let i = 0; i < R.questions.length; i++) {
+        const q = R.questions[i]; if (q.ok) continue;
+        await recordMistake(q, R.answers[i], '专注校验');
       }
-    } else {
-      for (const w of (R.weakness || [])) await addPrivate('weak', `${w.point || ''}${w.reason ? '：' + w.reason : ''}`, { subject: '薄弱点', sessionId: s.id });
+      /* 薄弱点：先让 AI 把错题归纳成知识点再入库，不再直接堆错题原文 */
+      if (R.wGroups && R.wGroups.length) {
+        for (const g of R.wGroups) {
+          await addPrivate('weak', '【' + (g.point || '知识点') + '】' + (g.level ? g.level + ' · ' : '') + (g.why || '') + (g.tip ? '｜怎么补：' + g.tip : ''), {
+            subject: '薄弱点', point: g.point, level: g.level, why: g.why, tip: g.tip, sessionId: s.id, classified: true
+          });
+        }
+      } else {
+        for (const w of (R.weakness || [])) await addPrivate('weak', `${w.point || ''}${w.reason ? '：' + w.reason : ''}`, { subject: '薄弱点', sessionId: s.id });
+      }
     }
+    const round = s.cycle || 1;
+    const plan = s.plan || [];
+    const totalSec = Number(s.totalFocusSec ?? (s.focusMin || 0) * 60) || 0;
+    const alreadySettledSec = s.coinSettledFocusSec ?? (s.reviewEvery === 'focus' ? (s.passedRounds || 0) * (s.focusMin || 0) * 60 : 0);
+    const roundSec = Math.max(0, totalSec - alreadySettledSec);
+    const mins = roundSec ? Math.max(1, Math.round(roundSec / 60)) : 0;
+    if (R.pass && mins) {
+      const sessionId = s.id || s.dbId;
+      const receipt = sessionId ? `focus-review:${sessionId}:${round}` : undefined;
+      await settleFocusCredit(cid, mins, receipt, R.legacyPaid);
+    }
+    const previous = { ...s };
     if (R.pass) s.passedRounds = (s.passedRounds || 0) + 1;
-    const moreRounds = R.pass && s.reviewEvery === 'focus' && (s.cycle || 1) < s.cycles;
+    const moreRounds = R.pass && !R.recoverLegacySkip && s.reviewEvery === 'focus' && (s.cycle || 1) < s.cycles;
     s.status = moreRounds ? 'review' : (R.pass ? 'passed' : 'failed');
     R.moreRounds = moreRounds;
+    R.settledMinutes = mins;
+    if (R.pass) s.coinSettledFocusSec = totalSec;
+    s.skippedReview = !!R.skipped;
     if (moreRounds) {
       /* 校验期间不计入专注时间，也不提前开始休息：
          休息计时从用户点「继续下一轮」那一刻才开始，休息结束再自动开始下一轮 */
@@ -9308,20 +9381,32 @@ async function afterReview(R) {
     s.weakness = R.weakness; s.quizScore = R.right; s.quizTotal = R.total; s.reviewAt = Date.now();
     /* 留一份校验明细：之后可以在「报告与趋势 → 专注校验」里单独点开查看 */
     s.reviewRound = s.cycle || 1;
-    s.taskName = ((s.plan || []).filter(t => t.content).map(t => t.content).join('、') || '（未设置任务）').slice(0, 80);
+    s.taskName = (plan.filter(t => t.content).map(t => t.content).join('、') || '（未设置任务）').slice(0, 80);
     s.reviewQs = R.questions.map((q, i) => ({
       q: q.q, type: q.type, options: q.options || [], answerIndex: q.answerIndex,
       answer: q.answer || '', keywords: q.keywords || [], explain: q.explain || '',
       ok: !!q.ok, my: (q.type === 'choice' ? ((q.options || [])[R.answers[i]] || '未作答') : (R.answers[i] || '未作答'))
     })).slice(0, 20);
     s.weakGroups = R.wGroups || [];
-    const doneN = s.plan.filter(t => t.done).length;
-    const taskText = `专注任务：${doneN}/${s.plan.length} 项完成，时长 ${Math.round((s.totalFocusSec || 0) / 60)} 分钟，状态${R.pass ? '考核通过（完成）' : '考核失败（未完成）'}`;
+    try { await saveSession(true, s); }
+    catch (e) {
+      for (const key of Object.keys(s)) if (!(key in previous)) delete s[key];
+      Object.assign(s, previous);
+      throw e;
+    }
+    saved = true;
+    if (R.pass && S.session === s) {
+      S.review = R;
+      S.draft.reviewErr = '';
+      go('reward');
+    }
+    const doneN = plan.filter(t => t.done).length;
+    const reviewStatus = R.skipped ? '完成（跳过答题）' : R.pass ? '考核通过（完成）' : '考核失败（未完成）';
+    const taskText = `专注任务：${doneN}/${plan.length} 项完成，时长 ${Math.round(totalSec / 60)} 分钟，状态${reviewStatus}`;
     await addPublic('task', taskText, cid, { sessionId: s.id });
     if (R.summary) await addPublic('summary', `学习总结：${R.summary}`, cid, { sessionId: s.id });
-    await syncTimeline(cid, `${charName(cid)}陪伴的专注结束：${taskText}；用户总结：${R.summary || '（未填）'}`, 'focus_review', { pass: R.pass });
+    await syncTimeline(cid, `${charName(cid)}陪伴的专注结束：${taskText}；用户总结：${R.summary || '（未填）'}`, 'focus_review', { pass: R.pass, skipped: !!R.skipped });
     if (R.pass) await syncChatLine(cid, `[角色陪伴专注] ${taskText}`);
-    await saveSession(true);
     if (!R.pass) {
       const lostMin = Math.round((s.totalFocusSec || (s.focusMin || 0) * 60) / 60);
       // 连坐：你没通过，你们一起攒的那件事也跟着往后退一截
@@ -9330,17 +9415,8 @@ async function afterReview(R) {
       await settleSelfTasks(s, cid, '考核没过');
       await coinDeductFor('考核未通过', 'fail');
       await triggerPunish('考核未通过', {});
-      reviewBusy = false; return;
+      return true;
     }
-    // 通过：结账专注币 + 把这段专注推进 TA 的心愿，再让角色说收尾台词
-    const mins = Math.round((s.totalFocusSec || (s.focusMin || 0) * 60) / 60);
-    const earn = Math.max(1, Math.round(mins * coinRate() * (1 + coinBonus() / 100)));
-    await coinAdd(earn, '通过考核的专注 ' + mins + ' 分钟');
-    if (moreRounds) {
-      s.coinSettledFocusSec = Number(s.totalFocusSec) || mins * 60;
-      await saveSession(true);
-    }
-    await addWishProgress(cid, mins, '你把 ' + mins + ' 分钟真的交给了他');
     try {
       const line = await pGen('review.finish', { summary: R.summary, goal: goalPromptLine() }, [cid]);
       if (line) {
@@ -9354,18 +9430,23 @@ async function afterReview(R) {
             if (!vr || !vr.ref) return;
             R.replyRef = vr.ref;
             s.replyRef = vr.ref;          // 写进会话本身，随 saveSession 一起落库
-            await saveSession(true);
+            await saveSession(true, s);
           }).catch(() => { });
         }
       }
     } catch (e) { }
     const every = Math.max(1, Number(cfg('rewardEveryRounds') || 3));
     if (s.passedRounds % every === 0) {
-      const rw = await createRewardGift(`通过第 ${s.passedRounds} 轮专注考核`, 0);
+      const rw = await createRewardGift(`完成第 ${s.passedRounds} 轮专注`, 0);
       if (rw) { R.newReward = rw; if (S.view === 'reward') render(); }
     }
-  } catch (e) { console.warn('afterReview', e); }
-  reviewBusy = false;
+  } catch (e) {
+    console.warn('afterReview', e);
+    if (!saved) toast('本轮结算未完成，请重试');
+  } finally {
+    reviewBusy = false;
+  }
+  return saved;
 }
 /* ==========================================================
    动作 · 惩罚
@@ -9640,7 +9721,7 @@ Object.assign(ACTIONS, {
   albumUnlockTask: el => {
     const item = (S.album || []).find(x => String(x.id) === String(el.dataset.id));
     if (!item) return;
-    const presets = ((cfg('lastPlan') || []).map(t => t.content).filter(Boolean)).slice(0, 4);
+    const presets = pendingFocusPlan().map(t => t.content).slice(0, 4);
     const w = openSheet(`<h3>完成任务解锁</h3>
       <div class="tiny">给自己定一件要完成的事，做完回来点「我完成了，解锁」，这张壁纸就归你。</div>
       ${presets.length ? `<div class="chips mt10">${presets.map(t => `<button class="chip" data-ut="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
@@ -11352,8 +11433,8 @@ Object.assign(ACTIONS, {
    · 心愿由 TA 自己说出来（AI 按人设/记忆生成），或者你替他写；
      那是他心底最想要的东西——想和你一起去的地方、想一起完成
      的事、想看到的某个画面。
-   · 推进心愿的只有一种东西：你们一起专注。每通过一次考核，
-     这段专注的分钟数就加进心愿进度。
+   · 推进心愿的只有一种东西：你们一起专注。每轮完成结算时，
+     新完成的专注分钟数会加进心愿进度。
    · 攒到需要的分钟数 → 心愿就能「真正实现」：APP 会写出实现
      的那一刻的画面 + TA 说的话，做一张卡写进聊天室。
    · 连坐：你没做到（考核没过、中途离开、爽约），TA 那边的
@@ -11388,16 +11469,20 @@ function wishMinText(m) {
   return m + ' 分钟';
 }
 /* 推进 / 连坐扣减：d 是分钟。正 = 离 TA 的心愿更近一点；负 = 被拖回来一点 */
-async function addWishProgress(cid, d, why, kind) {
+async function addWishProgress(cid, d, why, kind, receipt) {
   d = Math.round(Number(d) || 0);
   if (!cid || !d) return;
   const w = wishOf(cid);
-  if (!w) return;
+  if (!w || (receipt && wishEntries(w).some(entry => entry.receipt === receipt))) return;
+  const previous = { gained: w.gained, entries: w.entries, status: w.status, readyAt: w.readyAt };
   w.gained = Math.max(0, wishGain(w) + d);
-  w.entries = (w.entries || []).concat([{ at: Date.now(), d: d, why: String(why || '').slice(0, 60), kind: kind || (d > 0 ? 'focus' : 'connect') }]).slice(-150);
-  if (wishReady(w) && w.status !== 'ready') {
-    w.status = 'ready'; w.readyAt = Date.now();
-    await saveSettings(true);
+  w.entries = wishEntries(w).concat([{ at: Date.now(), d: d, why: String(why || '').slice(0, 60),
+    kind: kind || (d > 0 ? 'focus' : 'connect'), ...(receipt ? { receipt } : {}) }]).slice(-150);
+  const becameReady = wishReady(w) && w.status !== 'ready';
+  if (becameReady) { w.status = 'ready'; w.readyAt = Date.now(); }
+  try { await saveSettings(!!receipt || becameReady); }
+  catch (e) { Object.assign(w, previous); throw e; }
+  if (becameReady) {
     await addPublic('wish', `${charName(cid)}心底那件事「${w.text}」已经攒够了，可以实现它了。`, cid, {});
     await syncTimeline(cid, `用户为了你最想要的那件事「${w.text}」累计一起专注到 ${wishMinText(wishGain(w))}，够实现了。`, 'wish_ready', {});
     toast('攒够了：TA 心底那件事可以实现它了');
@@ -11405,8 +11490,7 @@ async function addWishProgress(cid, d, why, kind) {
     if (S.ready) render();
     return;
   }
-  await saveSettings();
-  if (S.session) {
+  if (S.session && !receipt) {
     pushMsg(S.session, 'sys', (d > 0 ? '↑ ' : '↓ ') + '你们一起的事 ' + (d > 0 ? '+' : '') + d + ' 分钟：' + why + '（' + wishGain(w) + '/' + wishNeedOf(w) + ' 分钟）');
     await saveSession();
   }
@@ -12248,9 +12332,10 @@ async function checkAppointments() {
       }
       continue;
     }
-    // 已经在专注里开始的预约：专注结束后标记完成
-    if (a.status === 'started' && now - (a.startedAt || 0) > 3 * 60000
-      && !(S.session && S.session.status === 'running')) {
+    // 以实际计时会话为准，待校验或仅发出邀约都没有结算。
+    if (a.status === 'started' && focusSessionForInvite({
+      apptId: a.id, charId: a.charIds?.[0], task: a.task, acceptedAt: a.startedAt
+    })?.status === 'passed') {
       a.status = 'done'; a.note = '已完成'; changed = true; await updateAppt(a);
     }
   }
@@ -12773,7 +12858,7 @@ Object.assign(ACTIONS, {
     const opt = sessionOptsFromAppt(a, a.task, a.minutes);
     await startSession({
       charIds: ids, focusMin: opt.focusMin, breakMin: opt.breakMin, cycles: opt.cycles,
-      plan: opt.plan, reviewEvery: opt.reviewEvery, voiceOn: cfg('voiceMode') !== 'off'
+      plan: opt.plan, apptId: a.id, reviewEvery: opt.reviewEvery, voiceOn: cfg('voiceMode') !== 'off'
     });
   },
   /* 立刻催一次：手动验证通知 / 聊天室卡片 / TA 会不会开口 */
@@ -12816,7 +12901,7 @@ function apptParse() {
    视图 · TA 的心愿（你陪他一起实现）
    ========================================================== */
 const WISH_RULES = [
-  ['↑', '一次专注通过考核 —— 这段专注的分钟数全数加进心愿'],
+  ['↑', '完成一轮专注，结算本轮时长并累加到心愿'],
   ['📌', '没通过的轮次不加 —— 只有通过考核的专注才算'],
   ['📌', '睡眠、惩罚、花专注币这些不算推进 —— 心愿只认专注'],
   ['📌', '进度只增不减：不会因为失误或爽约倒退（连坐已移除）']
@@ -12829,7 +12914,7 @@ VIEWS.bond = function () {
     <h3>💞 TA 的心愿</h3>
     <div class="tiny mt6" style="line-height:1.8">不是你许愿让 TA 满足你 —— 是反过来：<b>TA 心里有一件一直想要的事，只有你陪他一起投入足够多的专注时间，它才会真的实现。</b><br>
     让 TA 自己说出来（AI 会按他的人设和记忆生成，那件事换成别人就不成立），你也可以替他写。<br>
-    推进它的只有专注：<b>每通过一次考核，这段专注的分钟数就加进心愿进度</b>。攒够需要的分钟，就能「真正实现」——APP 会写出实现那一刻的画面和 TA 说的话，做一张卡写进聊天室。<br>
+    推进它的只有专注：<b>每轮结算时，实际专注分钟数会加进心愿进度</b>。攒够需要的分钟，就能「真正实现」——APP 会写出实现那一刻的画面和 TA 说的话，做一张卡写进聊天室。<br>
     进度只增不减，全程没有可以手动加的数值。</div>
   </div>
   ${ids.map(id => {
@@ -12860,7 +12945,7 @@ VIEWS.bond = function () {
       ${w.why ? `<div class="tiny mt6" style="font-size:12.4px;line-height:1.7;color:var(--dim)">${esc(w.why)}</div>` : ''}
       <div class="bar mt10"><i style="width:${wishPct(w)}%"></i></div>
       <div class="tiny mt6">${rd ? '你们一起攒够了 ' + wishMinText(need) + ' —— 去实现它' : '一起攒了 ' + p + ' / ' + need + ' 分钟 · 还差 ' + wishMinText(left)}</div>
-      <div class="tiny mt6" style="color:var(--dim2)">只有「通过考核的专注」会推进它：一次考核通过，这段专注多少分钟就加多少分钟。</div>
+      <div class="tiny mt6" style="color:var(--dim2)">完成的专注会推进它：本轮专注多少分钟，就加多少分钟。</div>
       <div class="row mt10" style="gap:8px">
         <button class="btn ${rd ? 'primary' : 'ghost'} grow" data-act="wishFinish" data-id="${esc(id)}" ${rd ? '' : 'disabled'}>${rd ? '🌠 让它真正实现' : '还差 ' + wishMinText(left)}</button>
         <button class="btn ghost" data-act="wishTell" data-id="${esc(id)}">再说一遍</button>
@@ -12911,7 +12996,7 @@ VIEWS.coin = function () {
     ${pardoned ? `<div class="tiny mt8" style="color:var(--gold)">今天已用「放你一马」：今天的违规只记录、不罚。</div>` : ''}
   </div>
   <div class="card"><h3>怎么赚</h3>
-    <div class="tiny" style="line-height:1.8">完成的专注会按时长折算成基础专注币：<b>专注分钟 × ${coinRate()} 点</b>${coinBonus() ? '，通过考核再额外 +' + coinBonus() + '%' : ''}。<br>
+    <div class="tiny" style="line-height:1.8">完成的专注会按时长折算成基础专注币：<b>专注分钟 × ${coinRate()} 点</b>${coinBonus() ? '，完成专注再额外 +' + coinBonus() + '%' : ''}。<br>
     没通过的轮次不给币（不然就白罚了）；惩罚、睡眠都不给、也不扣 —— 专注币只反映你真学进去的时间。</div>
   </div>
   <div class="card"><h3>兑换商店</h3>
@@ -17782,6 +17867,7 @@ async function loadAll() {
   ]);
   const cutoff = Date.now() - 90 * 24 * 3600 * 1000;
   S.sessions = (sess || []).map(dbRow).filter(x => x.startAt && x.startAt > cutoff);
+  await restoreNextFocusPlan();
   S.priv = (priv || []).slice().sort((a, b) => b.at - a.at);
   S.pub = (pub || []).slice().sort((a, b) => b.at - a.at);
   S.puns = (puns || []).map(dbRow).sort((a, b) => b.at - a.at);
@@ -18421,6 +18507,18 @@ async function backfillInvites(force) {
    这里把每条邀请关联回它真正触发的东西：睡眠邀请 → 那天那次睡眠记录；
    专注邀请 → 那段专注（预订过的就看那条预约的最终状态）。
    于是历史列表里能直接看到完成情况，而不是只剩一个「已答应 / 先不了」。 */
+function focusSessionForInvite(inv) {
+  const sessions = S.sessions || [];
+  const linked = sessions.find(s => (inv.id && s.inviteId === inv.id) || (inv.apptId && s.apptId === inv.apptId));
+  if (linked) return linked;
+  const appt = (S.appts || []).find(a => inv.apptId && a.id === inv.apptId);
+  const at = Number(appt?.startedAt || inv.acceptedAt || inv.at || 0);
+  const task = String(inv.task || '').trim();
+  if (!at || !task || !inv.charId) return null;
+  const matches = sessions.filter(s => !s.inviteId && !s.apptId && Math.abs(s.startAt - at) < 8 * 60000
+    && (s.charIds || []).includes(inv.charId) && (s.plan || []).some(t => t.content === task));
+  return matches.length === 1 ? matches[0] : null;
+}
 function inviteOutcome(inv) {
   if (!inv) return null;
   if (inv.status === 'new') return { text: '等你回应', tone: 'warn' };
@@ -18452,7 +18550,8 @@ function inviteOutcome(inv) {
       : { text: '没找到对应的睡眠记录（当时可能只回了邀请、没开计时）', tone: '' };
   }
   /* 专注邀请：预订过的，看那条预约最后是什么结局 */
-  if (inv.apptId) {
+  const s = focusSessionForInvite(inv);
+  if (!s && inv.apptId) {
     const a = (S.appts || []).find(x => String(x.id) === String(inv.apptId));
     if (a) {
       const map = {
@@ -18468,13 +18567,13 @@ function inviteOutcome(inv) {
     }
     return { text: '已排进预约（那条预约已经不在了）', tone: '' };
   }
-  const s = (S.sessions || []).filter(x => near(x.startAt))
-    .sort((a, b) => Math.abs(a.startAt - at) - Math.abs(b.startAt - at))[0];
   if (s) {
     const m = Math.round((s.totalFocusSec || 0) / 60);
     if (s.status === 'running') return { text: '专注进行中 · 已 ' + m + ' 分钟', tone: 'run' };
-    if (s.status === 'review') return { text: '专注结束 ' + m + ' 分钟 · 还没走校验', tone: 'warn' };
-    if (s.status === 'passed') return { text: '考核通过 · 专注 ' + m + ' 分钟' + (s.quizTotal ? '（答对 ' + (s.quizScore || 0) + '/' + s.quizTotal + '）' : ''), tone: 'ok' };
+    if (s.status === 'review') return s.pendingBreak
+      ? { text: '已结算本轮 · 等待开始下一轮', tone: 'ok' }
+      : { text: '已记录 ' + m + ' 分钟 · 奖励待结算', tone: 'warn' };
+    if (s.status === 'passed') return { text: (s.skippedReview ? '专注完成 · ' : '考核通过 · 专注 ') + m + ' 分钟' + (s.quizTotal ? '（答对 ' + (s.quizScore || 0) + '/' + s.quizTotal + '）' : ''), tone: 'ok' };
     if (s.status === 'failed') return { text: '考核没过 · 专注 ' + m + ' 分钟', tone: 'bad' };
     return { text: '专注记录：' + m + ' 分钟', tone: '' };
   }
@@ -18522,6 +18621,7 @@ VIEWS.invites = function () {
     <div class="row mt8" style="gap:8px">
       <button class="btn ghost sm grow" data-act="inviteBackfill">🔄 回扫聊天记录</button>
       <button class="btn ghost sm grow" data-act="inviteDiag">🔍 诊断</button>
+      <button class="btn ghost sm grow" data-act="focusBackfill">补记专注</button>
     </div>
   </div>
   ${S.draft.cardInvite ? (function () {
@@ -18573,6 +18673,8 @@ VIEWS.invites = function () {
     ${past.map(inv => {
       const isSleep = inv.kind === 'sleep';
       const oc = inviteOutcome(inv);
+      const session = isSleep ? null : focusSessionForInvite(inv);
+      const canBackfill = !isSleep && ['accepted', 'stale'].includes(inv.status) && canBackfillFocusSession(session);
       const head = isSleep
         ? ('陪你一起睡' + (inv.mode ? '（' + esc(inv.mode) + (Number(inv.minutes) ? ' · ' + inv.minutes + ' 分钟' : '') + '）' : ''))
         : ('约你专注：' + esc(inv.task || '') + (Number(inv.minutes) ? '（' + inv.minutes + ' 分钟）' : ''));
@@ -18585,6 +18687,7 @@ VIEWS.invites = function () {
       </div>
       ${(oc && oc.act === 'sleepRec') ? `<button class="btn sm ghost" data-act="sleepRec" data-id="${esc(oc.id)}">看报告</button>` : ''}
       ${(oc && oc.act === 'gotoView') ? `<button class="btn sm ghost" data-act="gotoView" data-view="appt">看预约</button>` : ''}
+      ${canBackfill ? `<button class="btn sm ghost" data-act="focusBackfill" data-id="${esc(inv.id)}">${session ? '补结算' : '补记'}</button>` : ''}
       <button class="btn sm ghost" data-act="inviteDel" data-id="${esc(inv.id)}">删</button></div>`;
     }).join('')}</div>` : ''}
   ${gone.length ? `<div class="card"><div class="row between"><h3>被新邀请替代的（${gone.length}）</h3>
@@ -18594,7 +18697,111 @@ VIEWS.invites = function () {
       <div class="grow"><div class="tiny">${dkey(new Date(inv.at))} ${hm(inv.at)} · ${inv.kind === 'sleep' ? '邀你一起睡' : '约你专注'}${Number(inv.minutes) ? ' · ' + inv.minutes + ' 分钟' : ''}</div></div>
       <button class="btn sm ghost" data-act="inviteDel" data-id="${esc(inv.id)}">删</button></div>`).join('')}</div>` : ''}`;
 };
+function legacyInviteCoinCredit(s) {
+  if (s?.status !== 'passed' || !s.skippedReview || s.passedRounds || s.coinSettledFocusSec != null) return null;
+  const id = s.id || s.dbId;
+  const credit = id ? (cfg('coinLog') || []).find(row => row.receipt === 'focus-skip:' + id) : null;
+  // 有入账凭证才抵扣旧币；计时为零的旧记录也可按实际时长修复。
+  if (credit) return Math.max(0, Number(credit.d) || 0);
+  return Number(s.totalFocusSec) > 0 ? null : 0;
+}
+function canBackfillFocusSession(s) {
+  return !s || (s.status === 'review' && !s.pendingBreak) || legacyInviteCoinCredit(s) !== null;
+}
+function overlappingFocusSession(startAt, endAt, except) {
+  return (S.sessions || []).find(s => {
+    if (s === except || !s.startAt) return false;
+    const recordedEnd = Number(s.endAt) || (s.startAt + (Number(s.totalFocusSec) || 0) * 1000);
+    return Math.abs(s.startAt - startAt) < 60000 || (s.startAt < endAt && startAt < recordedEnd);
+  });
+}
+async function backfillFocusSession(input) {
+  const { inv, session, startAt, minutes, cid, task } = input;
+  const endAt = startAt + minutes * 60000;
+  if (reviewBusy || S.session?.status === 'running') throw new Error('请先结束当前专注再补记');
+  if (overlappingFocusSession(startAt, endAt, session)) throw new Error('这段时间已有专注记录，请先在报告里核对');
+  if (inv && focusSessionForInvite(inv) !== session) throw new Error('这条邀请的记录已更新，请重新打开');
+  if (!canBackfillFocusSession(session)) throw new Error('这段专注已结算或仍在进行');
+  const legacyPaid = legacyInviteCoinCredit(session);
+  const original = session && { totalFocusSec: session.totalFocusSec, inviteId: session.inviteId, apptId: session.apptId };
+
+  const s = session || {
+    startAt, endAt, createdAt: Date.now(), date: dkey(new Date(startAt)),
+    charIds: [cid], focusMin: minutes, breakMin: 0, cycles: 1, cycle: 1,
+    reviewEvery: 'session', phase: 'focus', phaseEndsAt: endAt,
+    totalFocusSec: minutes * 60, plan: task ? [{ content: task, est: minutes, done: false }] : [],
+    selfTasks: [], extraTasks: [], violations: [], msgs: [], status: 'review', manualFocus: true,
+    inviteId: inv?.id || '', apptId: inv?.apptId || ''
+  };
+  if (!session) {
+    // 先保存待结算记录。后续失败时，可以从这条记录重试同一份奖励。
+    const row = await DB.create(T.SESSION, { data: s });
+    if (!row?.id) throw new Error('专注记录保存失败');
+    s.id = row.id;
+    indexFocusSession(s);
+  } else {
+    // 保留已有计时细节与已结算轮次，仅接受用户确认的总时长。
+    s.totalFocusSec = Math.max(s.coinSettledFocusSec || 0, minutes * 60);
+    if (inv) {
+      s.inviteId = inv.id || s.inviteId;
+      s.apptId = inv.apptId || s.apptId;
+    }
+  }
+  S.session = s;
+  S.review = null;
+  const settled = await afterReview(reviewWithoutQuiz({
+    summary: task || '手动补记专注', feedback: '手动确认实际专注时长',
+    recoverLegacySkip: legacyPaid !== null, legacyPaid: legacyPaid ?? 0
+  }));
+  if (!settled) {
+    if (original) Object.assign(s, original);
+    throw new Error('记录已保留，可重新打开补记并重试');
+  }
+}
+function openFocusBackfill(inv) {
+  if (reviewBusy || S.session?.status === 'running') { toast('请先结束当前专注再补记'); return; }
+  const session = inv ? focusSessionForInvite(inv) : null;
+  if (!canBackfillFocusSession(session)) { toast('这段专注已结算或仍在进行'); return; }
+  const appt = inv && (S.appts || []).find(a => a.id === inv.apptId);
+  const at = Number(session?.startAt || appt?.startedAt || inv?.acceptedAt || appt?.startAt || Date.now());
+  const when = dkey(new Date(at)) + 'T' + hm(at);
+  const cid = session?.charIds?.[0] || inv?.charId || anyCharId();
+  const knownMinutes = Math.round((session?.totalFocusSec || 0) / 60);
+  const w = openSheet(`<h3>${session ? '确认专注时长并补结算' : '补记专注'}</h3>
+    <div class="sub">填写实际专注时长，扣除休息。保存后计入专注记录、专注币和角色心愿。已有记录的时段不会重复补记。</div>
+    <label class="fl">开始时间</label><input class="input" type="datetime-local" name="focusBackfillAt" value="${esc(when)}" ${session ? 'disabled' : ''}>
+    <label class="fl">实际专注总分钟数</label><input class="input" type="number" name="focusBackfillMinutes" min="1" max="600" step="1" value="${knownMinutes || ''}">
+    <label class="fl">陪伴角色</label><select class="input" name="focusBackfillChar" ${session ? 'disabled' : ''}>${(S.chars || []).map(c => `<option value="${esc(c.id)}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+    <label class="fl">任务（选填）</label><input class="input" name="focusBackfillTask" maxlength="80" value="${esc(inv?.task || '')}">
+    <div class="row mt14"><button class="btn ghost grow" data-act="closeSheet">取消</button>
+    <button class="btn primary grow" data-focus-backfill>确认并结算</button></div>`);
+  w.addEventListener('click', async e => {
+    const button = e.target.closest('[data-focus-backfill]');
+    if (!button || button.disabled) return;
+    const startAt = session?.startAt || new Date(w.querySelector('[name=focusBackfillAt]').value).getTime();
+    const minutes = Number(w.querySelector('[name=focusBackfillMinutes]').value);
+    const character = w.querySelector('[name=focusBackfillChar]').value;
+    const task = w.querySelector('[name=focusBackfillTask]').value.trim().slice(0, 80);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 600 || !Number.isFinite(startAt) || startAt + minutes * 60000 > Date.now() + 60000) {
+      toast('请填写已结束的专注时间，时长须为 1–600 分钟'); return;
+    }
+    if (!charById(character)) { toast('请选择陪伴角色'); return; }
+    button.disabled = true;
+    try {
+      await backfillFocusSession({ inv, session, startAt, minutes, cid: character, task });
+      closeSheet(w);
+    } catch (error) {
+      toast(error.message || '补记未完成，请重试');
+      button.disabled = false;
+    }
+  });
+}
 Object.assign(ACTIONS, {
+  focusBackfill: el => {
+    const id = el.dataset.id;
+    const inv = id ? (S.invites || []).find(item => item.id === id) : undefined;
+    if (!id || inv?.kind === 'focus') openFocusBackfill(inv);
+  },
   inviteAccept: async el => {
     const inv = (S.invites || []).find(x => String(x.id) === String(el.dataset.id));
     if (!inv) return;
@@ -18683,7 +18890,7 @@ Object.assign(ACTIONS, {
     const opt = sessionOptsFromAppt(apptRec, task, mins);
     await startSession({
       charIds: ids, focusMin: opt.focusMin, breakMin: opt.breakMin, cycles: opt.cycles,
-      plan: opt.plan, reviewEvery: opt.reviewEvery, voiceOn: cfg('voiceMode') !== 'off'
+      plan: opt.plan, inviteId: inv.id, apptId: apptRec?.id, reviewEvery: opt.reviewEvery, voiceOn: cfg('voiceMode') !== 'off'
     });
     const s = S.session;
     if (s) {

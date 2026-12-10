@@ -34,8 +34,11 @@ function extractFn(name) {
 const FN = ['cfg', 'sdk', 'pad2', 'fmtDur', 'canGenWall', 'wallMode', 'wlParseVerdict',
   'activeWlPasses', 'wlTrust', 'wlTrustAdd', 'scheduleWlCheckin', 'cancelWlCheckinNative',
   'scheduleAlarm', 'scheduleMorning', 'bookSystemAlarm', 'bookSystemAlarmForAppt',
-  'apptTimesOf', 'apptAdvance', 'apptGap', 'apptMaxNudge', 'sessionEndAt', 'dkey', 'lockDraftTimes', 'finishFocusWithoutQuiz', 'coinRate', 'coinBal', 'coinAdd'];
-const src = 'let reviewBusy = false;\n' + FN.map(extractFn).join('\n\n');
+  'apptTimesOf', 'apptAdvance', 'apptGap', 'apptMaxNudge', 'sessionEndAt', 'dkey', 'lockDraftTimes', 'finishFocusWithoutQuiz', 'reviewWithoutQuiz', 'afterReview', 'settleFocusCredit', 'coinRate', 'coinBonus', 'coinBal', 'coinAdd',
+  'addWishProgress', 'wishAll', 'wishOf', 'wishGain', 'wishEntries', 'wishReady', 'wishNeedOf', 'wishNeedMin', 'wishMinText',
+  'focusPlanSnapshot', 'pendingFocusPlan', 'syncNextFocusPlan', 'restoreNextFocusPlan', 'indexFocusSession', 'saveSession', 'initDraft',
+  'focusSessionForInvite', 'legacyInviteCoinCredit', 'canBackfillFocusSession', 'overlappingFocusSession', 'backfillFocusSession'];
+const src = 'let reviewBusy = false; let sessTimer = null;\n' + FN.map(extractFn).join('\n\n');
 
 const TASKS = [], ALARMS = [], DBU = [], TL = [], TOASTS = [];
 let SETTINGS_SAVED = 0;
@@ -157,10 +160,13 @@ run(`scheduleAlarm({ time: '07:30', charId: 'c1' })`).then(() => {}).catch(() =>
   const lock2 = run(`lockDraftTimes()`);
   T('跨夜 22:00→次日 06:00 = 480 分钟', lock2 && lock2.endAt - lock2.startAt === 8 * 3600000, lock2 ? String((lock2.endAt - lock2.startAt) / 60000) : 'null');
 
-  console.log('== 10. 跳过答题结算专注币 ==');
+  const persistFocusSession = sandbox.saveSession;
+  console.log('== 10. 跳过答题和答题通过使用同一套结算 ==');
   let sessionWrites = 0;
   let failSessionWrite = false;
   let confirmed = true;
+  let gifts = 0;
+  let classified = 0;
   Object.assign(sandbox, {
     confirmBox: async () => confirmed,
     ensureReview: () => (sandbox.S.review ??= {}),
@@ -170,23 +176,119 @@ run(`scheduleAlarm({ time: '07:30', charId: 'c1' })`).then(() => {}).catch(() =>
     },
     addPublic: async () => {},
     go: view => { sandbox.S.view = view; },
+    classifyWrong: async () => { classified++; },
+    recordMistake: async () => { throw new Error('Skipped questions should never enter the mistake log'); },
+    syncChatLine: async () => {},
+    pGen: async () => '',
+    createRewardGift: async () => { gifts++; return {}; },
+    pushMsg: () => {},
+    wishSay: () => {},
   });
-  run(`S.settings = { coinRate: 1.5, coinBonus: 100 }; S.draft = {};
-    S.session = { id: 'skip-one', status: 'review', totalFocusSec: 20 * 60, plan: [] };`);
+  run(`S.settings = {
+    coinRate: 1.5, coinBonus: 100, rewardEveryRounds: 1, wishNotice: false,
+    wishes: [{ charId: 'c1', text: '去散步', gained: 0, need: 40, status: 'active' }]
+  }; S.draft = {};
+    S.session = { id: 'mixed', status: 'review', reviewEvery: 'focus', cycles: 2, cycle: 1,
+      totalFocusSec: 20 * 60, plan: [] };
+    S.review = { stage: 'quiz', questions: [{ q: '未答题', ok: false }] };`);
   confirmed = false;
   await run('finishFocusWithoutQuiz()');
-  T('取消确认时不记账', run('coinBal() === 0 && S.session.status === "review"'));
+  T('取消确认不改变奖励与时长', run('coinBal() === 0 && wishGain(wishOf("c1")) === 0 && S.session.status === "review"'));
   confirmed = true;
   await run('Promise.all([finishFocusWithoutQuiz(), finishFocusWithoutQuiz()])');
-  T('仅发基础专注币，重复点击只入账一次', run('coinBal() === 30 && S.settings.coinLog.length === 1') && sessionWrites === 1);
-  T('跳过后保留已完成记录', run('S.session.status === "passed" && S.session.skippedReview && S.view === "reward"'));
-  run(`S.session = { id: 'skip-two', status: 'review', totalFocusSec: 32 * 60, coinSettledFocusSec: 25 * 60 };`);
+  T('跳过享受同等专注币与心愿分钟，重复点击只结算一次',
+    run('coinBal() === 60 && wishGain(wishOf("c1")) === 20 && S.settings.coinLog.length === 1') && sessionWrites === 1);
+  T('跳过首轮保留完成时长，继续休息与下一轮',
+    run('S.session.totalFocusSec === 1200 && S.session.skippedReview && S.session.pendingBreak && S.review.moreRounds && S.view === "reward"'));
+  T('跳过照常计入轮次奖励，未答题不进入错题本', gifts === 1 && classified === 0 && run('S.session.passedRounds === 1 && S.session.reviewQs.length === 0'));
+
+  run(`Object.assign(S.session, { pendingBreak: false, cycle: 2, totalFocusSec: 40 * 60 }); S.review = null;`);
+  await run('afterReview({ pass: true, right: 1, total: 1, questions: [{ ok: true, q: "已答题", type: "choice" }], answers: {} })');
+  T('下一轮答题通过也只结算本轮新时长，币与心愿和跳过一致',
+    run('coinBal() === 120 && wishGain(wishOf("c1")) === 40 && wishOf("c1").status === "ready" && S.session.status === "passed" && S.session.totalFocusSec === 2400') && gifts === 2 && classified === 1);
+
+  run(`S.session = { id: 'retry', status: 'review', totalFocusSec: 10 * 60, plan: [] }; S.review = null;`);
   failSessionWrite = true;
-  await run('finishFocusWithoutQuiz()').catch(() => {});
-  T('会话保存失败可重试，之前已获奖的时长不重复结算', run('coinBal() === 41 && S.session.status === "review"'));
+  await run('finishFocusWithoutQuiz()');
+  T('会话保存失败可重试', run('coinBal() === 150 && wishGain(wishOf("c1")) === 50 && S.session.status === "review"'));
   failSessionWrite = false;
   await run('finishFocusWithoutQuiz()');
-  T('重试写入会话时复用已有账目', run('coinBal() === 41 && S.settings.coinLog.length === 2 && S.session.status === "passed"'));
+  T('重试只补会话落库，专注币和心愿进度不重复增加',
+    run('coinBal() === 150 && wishGain(wishOf("c1")) === 50 && S.settings.coinLog.length === 3 && S.session.status === "passed"') && gifts === 3);
+
+  console.log('== 11. 下次专注只带入未完成任务 ==');
+  sandbox.saveSession = persistFocusSession;
+  run(`S.settings = { lastPlan: [{ content: '整理错题', est: 15 }, { content: '听写', est: 10 }] };
+    S.sessions = [
+      { dbId: 'older', startAt: 1, plan: [{ content: '整理错题', done: false }, { content: '听写', done: true }] },
+      { dbId: 'latest', startAt: 2, plan: [{ content: '整理错题', est: 15, done: true }, { content: '听写', est: 10, done: false }] }
+    ];
+    S.session = null;`);
+  await run('restoreNextFocusPlan()');
+  run('initDraft()');
+  T('旧数据恢复最近一次勾选，首页和下次编辑只保留未完成项',
+    run('S.settings.lastPlanSessionId === "latest" && pendingFocusPlan().length === 1 && S.draft.plan.length === 1 && S.draft.plan[0].content === "听写"'));
+  T('历史任务保留完成状态和内容', run('S.sessions[1].plan.length === 2 && S.sessions[1].plan[0].done'));
+
+  run(`S.session = { id: 'active-plan', plan: [{ content: '同名', est: 10 }, { content: '同名', est: 20 }] };`);
+  await run('syncNextFocusPlan(S.session, true)');
+  await run('S.session.plan[0].done = true; saveSession(true)');
+  T('保存当前任务时同步勾选，逐条保留同名的未完成项',
+    run('pendingFocusPlan().length === 1 && pendingFocusPlan()[0].est === 20'));
+  await run('S.session.plan[0].done = false; saveSession(true)');
+  T('取消勾选后任务重新进入下次清单', run('pendingFocusPlan().length === 2'));
+  await run('S.session.plan.forEach(task => { task.done = true; }); saveSession(true)');
+  run('initDraft()');
+  T('全部完成后新建专注是空白任务，旧清单不会回来',
+    run('pendingFocusPlan().length === 0 && S.draft.plan.length === 1 && S.draft.plan[0].content === ""'));
+  await run(`saveSession(true, { id: 'unrelated-appointment', plan: [{ content: '预约任务', done: false }] })`);
+  T('预约会话不会覆盖手动专注的下次清单', run('S.settings.lastPlanSessionId === "active-plan" && pendingFocusPlan().length === 0'));
+
+  console.log('== 12. 邀约计时台账及手动补记 ==');
+  sandbox.DB.create = async () => ({ id: 'backfill-1' });
+  run(`S.settings = { coinRate: 1, coinBonus: 20, rewardEveryRounds: 3,
+      wishes: [{ charId: 'c1', text: '去散步', gained: 0, need: 300, status: 'active' }] };
+    S.session = null; S.sessions = []; S.appts = []; S.draft = {};
+    var at = Date.now() - 150 * 60000;
+    var inv = { id: 'invite-1', charId: 'c1', task: '学习', acceptedAt: at };`);
+  await run('backfillFocusSession({ inv, session: null, startAt: at, minutes: 125, cid: "c1", task: inv.task })');
+  T('补记 125 分钟当场进入报告、心愿和专注币',
+    run('S.sessions.length === 1 && S.sessions[0].totalFocusSec === 7500 && S.sessions[0].status === "passed" && coinBal() === 150 && wishGain(wishOf("c1")) === 125'));
+  T('补记记录可由原邀约直接找到', run('focusSessionForInvite(inv) === S.sessions[0]'));
+  let rejected = false;
+  try { await run('backfillFocusSession({ session: null, startAt: at, minutes: 125, cid: "c1", task: "" })'); }
+  catch { rejected = true; }
+  T('重复补记同一时段被拦截', rejected && run('S.sessions.length === 1 && coinBal() === 150'));
+  run(`var pending = { dbId: 'past-invite', startAt: at - 150 * 60000, status: 'review',
+    date: dkey(new Date(at - 150 * 60000)), charIds: ['c1'], totalFocusSec: 7200,
+    plan: [{ content: '整理笔记' }] };
+    S.sessions.push(pending);
+    var olderInvite = { id: 'old-invite', charId: 'c1', task: '整理笔记', acceptedAt: pending.startAt };`);
+  T('旧邀约按时间、角色和任务定位原计时记录', run('focusSessionForInvite(olderInvite) === pending'));
+  await run('backfillFocusSession({ inv: olderInvite, session: pending, startAt: pending.startAt, minutes: 120, cid: "c1", task: olderInvite.task })');
+  T('已有待结算记录只补结算，时长和会话均不重复',
+    run('S.sessions.length === 2 && pending.totalFocusSec === 7200 && coinBal() === 294 && wishGain(wishOf("c1")) === 245'));
+
+  run(`var oldPaid = { id: 'legacy-skip', startAt: at - 300 * 60000, status: 'passed',
+    skippedReview: true, totalFocusSec: 600, charIds: ['c1'], cycles: 1, plan: [{ content: '读书' }] };
+    S.sessions.push(oldPaid);
+    S.settings.coinLog.push({ receipt: 'focus-skip:legacy-skip', d: 10 });
+    S.settings.coinBalance += 10;
+    var oldPaidInvite = { id: 'old-paid-invite', charId: 'c1', task: '读书', acceptedAt: oldPaid.startAt };`);
+  await run('backfillFocusSession({ inv: oldPaidInvite, session: oldPaid, startAt: oldPaid.startAt, minutes: 125, cid: "c1", task: oldPaidInvite.task })');
+  T('补齐旧版跳过记录时会抵扣已发基础币，心愿补记实际时长',
+    run('S.sessions.length === 3 && oldPaid.totalFocusSec === 7500 && coinBal() === 444 && wishGain(wishOf("c1")) === 370 && !canBackfillFocusSession(oldPaid)'));
+
+  // 用户从首页发出的邀约走 sendFocusInvite，无需存在角色发来的邀约历史。
+  sandbox.DB.create = async () => ({ id: 'outgoing-backfill' });
+  run(`S.invites = [];
+    S.sessions = [];
+    S.session = null;
+    S.settings = { coinRate: 1, coinBonus: 20, rewardEveryRounds: 3,
+      wishes: [{ charId: 'c1', text: '去散步', gained: 0, need: 300, status: 'active' }] };`);
+  await run('backfillFocusSession({ session: null, startAt: at, minutes: 125, cid: "c1", task: "首页发出的专注邀约" })');
+  T('用户从首页主动发出的邀约没有来邀历史时，通用补记仍结算时长、心愿和币',
+    run('S.invites.length === 0 && S.sessions[0].totalFocusSec === 7500 && S.sessions[0].status === "passed" && wishGain(wishOf("c1")) === 125 && coinBal() === 150'));
 
   console.log('\\n结果: PASS ' + pass + ' / FAIL ' + fail);
   process.exit(fail ? 1 : 0);
