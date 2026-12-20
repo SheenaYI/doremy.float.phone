@@ -6,9 +6,10 @@ import { CapsuleBar, MultiRing, SegmentedProgress } from '@/components/data-viz/
 import { loadCharacters } from '@/lib/character-storage';
 import { resolveUserIdentity } from '@/lib/settings-storage';
 import { loadVnSprites, loadVnScenes } from '@/lib/vn-asset-storage';
-import { hasHealthPermission, readSleep, refreshHealth } from '@/lib/perception/bridge';
+import { hasHealthPermission, readMiHealthState, readSleep, refreshHealth } from '@/lib/perception/bridge';
 import { LIVING_EVENT, lifeId, loadLiving, today, type LifeItem } from '@/lib/living-store';
-import { activityTotals, changeHealth, formatMinutes, healthAgreements, healthData, healthLabels, healthSnapshot, isCompletedTraining, medicinesDue, periodStatus, precedingDays, sleepOn, startTraining, weekDates } from '@/lib/health-store';
+import { ownerActivityTotals, changeHealth, formatMinutes, healthAgreements, healthData, healthLabels, healthSnapshot, isCompletedTraining, medicinesDue, periodStatus, precedingDays, ownerSleepOn, startTraining, weekDates } from '@/lib/health-store';
+import type { MiHealthSnapshot } from '@/lib/mi-health';
 import type { HealthData, HealthKind, HealthSettings, TrainingLog, TrainingPlan } from '@/lib/health-types';
 import { askCoach, cancelCoach, speakCoach } from '@/lib/health-coach';
 import { AgreementSheet, CoachChat, CoachHome, HealthSettingsView, type CoachProfile } from './health-coach';
@@ -16,6 +17,7 @@ import { Avatar, healthIcons, healthTones } from './health-ui';
 import { HealthDetail, PeriodDial, RecordSheet, type RecordDraft } from './health-records';
 import { LogSheet, PlanSheet, TrainingHistory, TrainingHome, TrainingResult, TrainingSession } from './health-training';
 import { NutritionPage } from './health-nutrition';
+import { XiaomiSettings } from './health-xiaomi';
 import s from './health.module.css';
 
 type Tab = 'body' | 'training' | 'coach';
@@ -30,18 +32,18 @@ const viewTitles: Partial<Record<View, string>> = { settings: '健康设置', se
 const captureMessage = (e: unknown) => e instanceof Error ? e.message : String(e);
 const formatTime = (iso: string) => new Date(iso).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-function BodyHome({ date, data, life, device, synced, coach, agree, detail, train, openCoach, observe, busy }: {
-  date: string; data: HealthData; life: ReturnType<typeof loadLiving>; device: ReturnType<typeof readSleep>; synced?: number;
+function BodyHome({ date, data, life, device, synced, xiaomi, coach, agree, detail, train, openCoach, observe, busy }: {
+  date: string; data: HealthData; life: ReturnType<typeof loadLiving>; device: ReturnType<typeof readSleep>; synced?: number; xiaomi?: MiHealthSnapshot;
   coach?: CoachProfile; agree?: LifeItem; detail: (kind: HealthKind) => void;
   train: () => void; openCoach: () => void; observe: () => void; busy: boolean;
 }) {
-  const totals = activityTotals(data, date), sleep = sleepOn(data, date, device), period = periodStatus(date);
+  const totals = ownerActivityTotals(data, date, xiaomi), sleep = ownerSleepOn(data, date, device, xiaomi), period = periodStatus(date);
   const plan = data.plans.find(item => item.date === date);
   const served = data.records.filter(record => record.date === date && record.kind === 'food').length;
   const medicines = medicinesDue(life, data, date).length;
   const observation = coach ? data.observations[coach.id] : undefined;
   const todayObservation = observation && new Date(observation.at).toDateString() === new Date().toDateString() ? observation : undefined;
-  const recentSleep = precedingDays(date, 7).map(day => ({ label: day.slice(-2), value: sleepOn(data, day, device)?.minutes ?? 0 }));
+  const recentSleep = precedingDays(date, 7).map(day => ({ label: day.slice(-2), value: ownerSleepOn(data, day, device, xiaomi)?.minutes ?? Number.NaN }));
   const done = data.logs.some(log => log.date === date && isCompletedTraining(log));
   const weeklyCount = data.logs.filter(log => weekDates().includes(log.date) && isCompletedTraining(log)).length;
   const metrics = [
@@ -70,12 +72,12 @@ function BodyHome({ date, data, life, device, synced, coach, agree, detail, trai
         </span>
         <span className={s.metrics}>{metrics.map(metric => <span className={s.metric} key={metric.key}><small><i style={{ background: metric.color }}/>{metric.label}</small><span><strong>{totals[metric.key]?.toLocaleString('zh-CN') ?? '—'}</strong> <small>{metric.unit}</small></span></span>)}</span>
       </span>
-      <span className={`${s.between} ${s.sourceLine}`}><span className={s.iconText}><Watch size={16}/>{totals.minutes !== undefined ? '手动运动 · 训练日志' : '暂无活动数据 · 可手动记录'}</span><ChevronRight size={16}/></span>
+      <span className={`${s.between} ${s.sourceLine}`}><span className={s.iconText}><Watch size={16}/>{totals.stepsSource || (totals.minutes !== undefined ? '手动运动 · 训练日志' : '暂无活动数据 · 可手动记录')}</span><ChevronRight size={16}/></span>
     </button>}
     {(visible('sleep') || visible('period')) && <div className={s.tiles}>
       {visible('sleep') && <button className={`${s.card} ${s.cardButton} ${s.sleepTile}`} data-tone="sleep" onClick={() => detail('sleep')}>
-        <span className={s.iconText}><healthIcons.sleep size={18}/>昨夜睡眠</span><strong>{sleep ? formatMinutes(sleep.minutes) : '—'}</strong>
-        <CapsuleBar compact label="近七日睡眠" points={recentSleep} formatValue={n => n ? formatMinutes(n) : '无记录'}/>
+        <span className={s.iconText}><healthIcons.sleep size={18}/>昨夜睡眠</span><strong>{sleep?.minutes !== undefined ? formatMinutes(sleep.minutes) : '—'}</strong>
+        <CapsuleBar compact label="近七日睡眠" points={recentSleep} formatValue={n => Number.isFinite(n) ? formatMinutes(n) : '无记录'}/>
         <small>{sleep?.source === 'Health Connect' && synced ? '设备同步 ' + formatTime(new Date(synced).toISOString()) : sleep?.source || '近七日睡眠'}</small>
       </button>}
       {visible('period') && <button className={`${s.card} ${s.cardButton}`} data-tone="rose" onClick={() => detail('period')}>
@@ -108,8 +110,25 @@ export default function HealthApp({ onClose, onLiving, onSettings }: { onClose: 
   const [chatReturn, setChatReturn] = useState<View>('main'), [settingsReturn, setSettingsReturn] = useState<View>('main');
   const [toast, setToast] = useState<Toast>(), [error, setError] = useState('');
   const [systemDark, setSystemDark] = useState(false), [device, setDevice] = useState<ReturnType<typeof readSleep>>(null), [synced, setSynced] = useState<number>();
+  const [miHealth, setMiHealth] = useState<ReturnType<typeof readMiHealthState>>(null);
+  const viewingMiHealth = view === 'settings' || view === 'detail' || (view === 'main' && tab === 'body');
+  useEffect(() => {
+    if (!viewingMiHealth) return;
+    const update = () => { if (!document.hidden) setMiHealth(readMiHealthState()); };
+    update();
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('focus', update);
+    const timer = window.setInterval(update, 2000);
+    return () => {
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('focus', update);
+      window.clearInterval(timer);
+    };
+  }, [viewingMiHealth]);
   const scroll = useRef<HTMLElement>(null), running = useRef(false), audio = useRef<AbortController>(null), pendingRole = useRef<string>(null);
   const dateToday = today(), data = life ? healthData(life) : undefined;
+  const deviceSource = data?.settings.displayDeviceSource === 'xiaomi' ? 'xiaomi' : 'health-connect';
+  const xiaomi = deviceSource === 'xiaomi' ? miHealth?.snapshot ?? undefined : undefined;
   const roleId = data?.settings.characterId || life?.settings.characterId;
   const characters = loadCharacters(), character = characters.find(entry => entry.id === roleId);
   const user = character && resolveUserIdentity(character.id, 'custom_app:float.health');
@@ -228,7 +247,7 @@ export default function HealthApp({ onClose, onLiving, onSettings }: { onClose: 
         {main && tab === 'body' && <p>健康是一件鲜活的小事。</p>}
       </div>}
       {error && <p className={s.error} role="alert">{error}</p>}
-      {main && tab === 'body' && <BodyHome date={dateToday} data={data} life={life} device={device} synced={synced} coach={coach} agree={agreement || undefined}
+      {main && tab === 'body' && <BodyHome date={dateToday} data={data} life={life} device={device} synced={synced} xiaomi={xiaomi} coach={coach} agree={agreement || undefined}
         detail={openDetail} train={() => {
           if (!data.session && !activePlan) return selectTab('training');
           act(() => { if (!data.session) startTraining(activePlan); setTab('training'); setView('session'); });
@@ -239,8 +258,9 @@ export default function HealthApp({ onClose, onLiving, onSettings }: { onClose: 
       {main && tab === 'coach' && <CoachHome data={data} life={life} coach={coach} openChat={() => openChat()} choose={chooseSettings}
         openAgreement={item => setDialog({ type: 'agreement', item })} act={act}/>}
       {view === 'detail' && (isFood ? <NutritionPage date={date} data={data} selectDate={setDate} add={add}/>
-        : <HealthDetail kind={detail} data={data} life={life} device={device} date={date} add={add} onMedicine={() => onLiving('medicine')}/>)}
+        : <HealthDetail kind={detail} data={data} life={life} device={device} xiaomi={xiaomi} date={date} add={add} onMedicine={() => onLiving('medicine')}/>)}
       {view === 'settings' && <HealthSettingsView data={data} coach={coach} characters={characters} patch={patch} act={act} deviceSync={requestSync}
+        deviceSources={<XiaomiSettings state={miHealth} source={deviceSource} onSource={displayDeviceSource => patch({ displayDeviceSource })}/>}
         living={() => onLiving('settings')} api={() => onSettings('api')} dataManagement={() => onSettings('data')}/>}
       {view === 'session' && data.session && <TrainingSession session={data.session} data={data} coach={coach?.name} avatar={coach?.avatar} act={act}
         feedback={text => openChat(false, text)} onVoice={data.settings.voice ? () => void speak() : undefined} showResult={() => { setLogId(undefined); setView('result'); }}/>}

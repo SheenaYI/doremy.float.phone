@@ -17,8 +17,8 @@ Android Shell 是一个原生 Android 应用外壳：使用 WebView 加载用户
 
 | 配置 | 值 |
 |---|---:|
-| versionName | 1.0.34 |
-| versionCode | 33 |
+| versionName | 1.0.35 |
+| versionCode | 34 |
 | minSdk | 26 |
 | targetSdk | 34 |
 | compileSdk | 36 |

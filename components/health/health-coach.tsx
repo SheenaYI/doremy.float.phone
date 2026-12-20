@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Bell, ChevronRight, Heart, MessageCircle, Plus, Send, ShieldCheck, Square, UserRound, Volume2 } from 'lucide-react';
 import { LivingAsset } from '@/components/living/living-bond';
 import { agreementProgress, agreementTypes, changeHealth, healthAgreements, healthLabels, healthNumber, healthSnapshot, type AgreementKind } from '@/lib/health-store';
@@ -149,9 +149,10 @@ export function AgreementSheet({ coach, item, close, saved }: { coach: CoachProf
   </form></Sheet>;
 }
 
-export function HealthSettingsView({ data, coach, characters, patch, act, deviceSync, living, dataManagement, api }: {
+export function HealthSettingsView({ data, coach, characters, patch, act, deviceSync, living, dataManagement, api, deviceSources }: {
   data: HealthData; coach?: CoachProfile; characters: { id: string; name: string }[];
   patch: (settings: Partial<HealthSettings>) => void; act: (work: () => void) => void;
+  deviceSources?: ReactNode;
   deviceSync: () => void; living: () => void; dataManagement: () => void; api: () => void;
 }) {
   const settings = data.settings, device = supportsHealth(), health = readHealthCapabilities(), granted = hasHealthPermission();
@@ -180,6 +181,7 @@ export function HealthSettingsView({ data, coach, characters, patch, act, device
       {device && <div className={s.actions}>{health.healthAvailable && !granted && <button className={s.secondary} onClick={() => { requestHealthPermission(); deviceSync(); }}>请求睡眠权限</button>}
         {granted && <button className={s.secondary} onClick={deviceSync}>刷新睡眠</button>}<button className={s.textButton} onClick={openHealthSettings}>系统健康设置</button></div>}
     </section>
+    {deviceSources}
     <section className={s.card}><h2>外观与首页</h2>
       <div className={s.columns}><label className={s.form}>配色<select aria-label="配色" value={settings.palette} onChange={event => patch({ palette: event.target.value as HealthSettings['palette'] })}><option value="guava">芭乐</option><option value="citrus">柑橘</option></select></label>
         <label className={s.form}>外观<select aria-label="外观" value={settings.theme} onChange={event => patch({ theme: event.target.value as HealthSettings['theme'] })}><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label></div>

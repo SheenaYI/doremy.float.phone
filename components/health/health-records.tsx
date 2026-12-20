@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Check, ChevronRight, Plus } from 'lucide-react';
 import { CapsuleBar } from '@/components/data-viz/charts';
 import { LivingAsset } from '@/components/living/living-bond';
-import { changeHealth, dayOffset, formatMinutes, healthLabels, healthNumber, medicinesDue, periodStatus, precedingDays, saveHealthRecord, sleepMinutes, sleepOn, validDay, activityTotals } from '@/lib/health-store';
+import { changeHealth, dayOffset, formatMinutes, healthLabels, healthNumber, medicinesDue, periodStatus, precedingDays, saveHealthRecord, sleepMinutes, sleepOn, ownerSleepOn, validDay, activityTotals, ownerActivityTotals } from '@/lib/health-store';
 import { healthKinds, type HealthData, type HealthKind, type HealthRecord } from '@/lib/health-types';
 import { formatIsoDate } from '@/lib/calendar-utils';
 import { lifeDue, lifeId, lifeMedicineTaken, today, type LifeData } from '@/lib/living-store';
@@ -13,6 +13,8 @@ import { saveThemeAssetFromBlob } from '@/lib/theme-storage';
 import type { readSleep } from '@/lib/perception/bridge';
 import { macros } from './health-nutrition';
 import { Empty, healthIcons, healthTones, Sheet } from './health-ui';
+import { XiaomiWorkouts } from './health-xiaomi';
+import type { MiHealthSnapshot } from '@/lib/mi-health';
 import s from './health.module.css';
 
 export type PeriodEntry = Pick<MenstrualRecord, 'id' | 'startDate' | 'endDate' | 'flow' | 'symptoms'>;
@@ -176,12 +178,12 @@ function recordSummary(record: HealthRecord) {
   }
 }
 
-export function HealthDetail({ kind, data, life, device, date, add, onMedicine }: {
-  kind: HealthKind; data: HealthData; life: LifeData; device: ReturnType<typeof readSleep>; date: string;
+export function HealthDetail({ kind, data, life, device, xiaomi, date, add, onMedicine }: {
+  kind: HealthKind; data: HealthData; life: LifeData; device: ReturnType<typeof readSleep>; xiaomi?: MiHealthSnapshot; date: string;
   add: (draft: RecordDraft) => void; onMedicine: () => void;
 }) {
   const days = precedingDays(date, 7);
-  const sleep = sleepOn(data, date, device), period = periodStatus(date), activity = activityTotals(data, date);
+  const sleep = ownerSleepOn(data, date, device, xiaomi), period = periodStatus(date), activity = ownerActivityTotals(data, date, xiaomi);
   const records = data.records.filter(r => r.kind === kind).sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt));
   const config = loadMenstrualConfig(), periodRecords: PeriodEntry[] = loadMenstrualRecords();
   if (config.currentPeriodStartDate) periodRecords.unshift({ id: 'current', startDate: config.currentPeriodStartDate, endDate: '', ...config.currentPeriodDetails });
@@ -191,10 +193,10 @@ export function HealthDetail({ kind, data, life, device, date, add, onMedicine }
   return <>
     <section className={s.card} data-tone={healthTones[kind]}>
       <div className={s.between}><h2>{kind === 'activity' ? '活动记录' : healthLabels[kind]}</h2><button className={s.secondary} onClick={() => add({ kind, date })}><Plus size={16}/>记一笔</button></div>
-      {kind === 'sleep' && <><strong className={s.bigMetric}>{sleep ? formatMinutes(sleep.minutes) : '—'}</strong>
-        <p>{sleep ? [sleep.start && sleep.end && `${sleep.start}–${sleep.end}`, sleep.feeling, sleep.source].filter(Boolean).join(' · ') : '这一天还没有睡眠记录'}</p>
-        <CapsuleBar label="七日睡眠" points={days.map(day => ({ label: day.slice(5), value: sleepOn(data, day, device)?.minutes ?? 0 }))} formatValue={n => n ? formatMinutes(n) : '无记录'}/></>}
-      {kind === 'activity' && <><p>{[activity.steps !== undefined && activity.steps.toLocaleString() + ' 步', activity.minutes !== undefined && activity.minutes + ' 分钟', activity.calories !== undefined && activity.calories + ' kcal'].filter(Boolean).join(' · ') || '这一天还没有活动记录'}</p>
+      {kind === 'sleep' && <><strong className={s.bigMetric}>{sleep?.minutes !== undefined ? formatMinutes(sleep.minutes) : '—'}</strong>
+        <p>{sleep ? [sleep.start && sleep.end && `${sleep.start}–${sleep.end}`, sleep.minutes === undefined && '缺少有效时长', sleep.feeling, sleep.source].filter(Boolean).join(' · ') : '这一天还没有睡眠记录'}</p>
+        <CapsuleBar label="七日睡眠" points={days.map(day => ({ label: day.slice(5), value: ownerSleepOn(data, day, device, xiaomi)?.minutes ?? Number.NaN }))} formatValue={n => Number.isFinite(n) ? formatMinutes(n) : '无记录'}/></>}
+      {kind === 'activity' && <><p>{[activity.steps !== undefined && activity.steps.toLocaleString() + ' 步' + (activity.stepsSource === '小米运动健康' ? '（小米）' : ''), activity.minutes !== undefined && activity.minutes + ' 分钟', activity.calories !== undefined && activity.calories + ' kcal'].filter(Boolean).join(' · ') || '这一天还没有活动记录'}</p>
         <CapsuleBar label="七日运动分钟" points={days.map(day => ({ label: day.slice(5), value: activityTotals(data, day).minutes ?? 0 }))} formatValue={n => n ? n + ' 分钟' : '无记录'}/>
         <small>按日优先显示手动运动时长。只有训练日志时，显示训练时长。</small></>}
       {kind === 'period' && <><div className={s.periodWide}><PeriodDial days={period.days} cycle={period.length}/><div><small>预计下次</small><strong>{period.nextPredicted || '—'}</strong></div></div>
@@ -210,6 +212,7 @@ export function HealthDetail({ kind, data, life, device, date, add, onMedicine }
       const taken = lifeMedicineTaken(life, item, date);
       return <div className={s.listRow} key={item.id}><span>{item.title}<small>{item.remindAt || '未设提醒时间'}</small></span><button className={s.secondary} disabled={taken} onClick={() => add({ kind, date, itemId: item.id })}>{taken ? <><Check size={16}/>已记录</> : '确认服用'}</button></div>;
     })}</section>}
+    {kind === 'activity' && xiaomi && <XiaomiWorkouts snapshot={xiaomi}/>}
     <section className={s.card}><h2>记录历史</h2>
       {kind === 'period' ? (periodRecords.length ? periodRecords.map(entry => <button className={s.historyRow} key={entry.id} onClick={() => add({ kind, period: entry })}>
         <div><b>{entry.startDate} 至 {entry.endDate || '进行中'}</b><small>{[entry.flow && '流量' + entry.flow, entry.symptoms].filter(Boolean).join(' · ') || '实际记录'}</small></div><ChevronRight size={16}/></button>)

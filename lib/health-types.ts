@@ -28,6 +28,7 @@ export type HealthSettings = {
   theme: 'auto' | 'light' | 'dark'; palette: 'guava' | 'citrus'; hidden: HealthPermission[];
   goals: Partial<Record<'steps' | 'minutes' | 'calories', number>>;
   nutrition?: NutritionTargets;
+  displayDeviceSource?: 'health-connect' | 'xiaomi';
   supervision: 'gentle' | 'balanced' | 'strict'; paused: boolean;
   reminders: boolean; reminderDays: number; voice: boolean;
   proactiveSince?: string;

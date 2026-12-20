@@ -2,6 +2,7 @@ import { formatIsoDate, getWeekStartIso } from './calendar-utils';
 import { changeLiving, healthAgreementProgress, lifeDue, lifeId, loadLiving, today, type LifeData, type LifeItem } from './living-store';
 import { getMenstrualSummary, loadMenstrualConfig, loadMenstrualRecords } from './menstrual-storage';
 import { hasHealthPermission, readSleep } from './perception/bridge';
+import type { MiHealthSnapshot } from './mi-health';
 import type { HealthData, HealthRecord, TrainingPlan, TrainingLog, ActiveTraining, HealthPermission } from './health-types';
 
 export const healthLabels: Record<HealthPermission, string> = {
@@ -64,6 +65,26 @@ export function sleepOn(data: HealthData, date: string, device?: ReturnType<type
   const time = (n: number) => n ? new Date(n).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   return { date, minutes: device.minutes, start: time(device.startAt), end: time(device.endAt), feeling: '', updatedAt: new Date(device.endAt).toISOString(), source: 'Health Connect' };
 }
+/** Owner-only view. Xiaomi fills missing step values without adding overlapping sources. */
+export function ownerActivityTotals(data: HealthData, date: string, xiaomi?: MiHealthSnapshot) {
+  const totals = activityTotals(data, date);
+  const steps = xiaomi?.date === date ? xiaomi.steps : null;
+  return totals.steps === undefined && steps != null
+    ? { ...totals, steps, stepsSource: '小米运动健康' }
+    : { ...totals, stepsSource: totals.steps === undefined ? undefined : '手动记录' };
+}
+
+/** Manual records win; a selected Xiaomi sleep replaces Health Connect for that night only. */
+export function ownerSleepOn(data: HealthData, date: string, device?: ReturnType<typeof readSleep>, xiaomi?: MiHealthSnapshot) {
+  const existing = sleepOn(data, date, device);
+  const sleep = xiaomi?.sleep;
+  if (existing?.source === '手动记录' || !sleep || sleep.date !== date) return existing;
+  return {
+    date, minutes: sleep.minutes ?? undefined, start: sleep.start.slice(11, 16), end: sleep.end.slice(11, 16),
+    feeling: '', updatedAt: new Date(sleep.end).toISOString(), source: '小米运动健康',
+  };
+}
+
 export function periodStatus(date: string) {
   const config = loadMenstrualConfig();
   const summary = getMenstrualSummary(loadMenstrualRecords(), config, date);

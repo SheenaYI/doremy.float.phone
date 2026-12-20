@@ -1,5 +1,8 @@
 package app.floatphone.shell
 
+import app.floatphone.shell.mihealth.MiHealthActivity
+import app.floatphone.shell.mihealth.MiHealthBridge
+
 import android.content.pm.ActivityInfo
 import android.Manifest
 import android.annotation.SuppressLint
@@ -2022,6 +2025,33 @@ private fun deleteCachedSharedVideoInternal(cacheId: String): Boolean {
         /** 健康桥内部状态（诊断面板用，不含睡眠内容）。 */
         @JavascriptInterface
         fun getHealthDiagnostics(): String = healthBridge.diagnosticsJson()
+
+        @JavascriptInterface
+        fun readMiHealthState(): String =
+            if (isTrustedShellPage()) MiHealthBridge.get(this@MainActivity).snapshotJson() else "{}"
+
+        @JavascriptInterface
+        fun openMiHealthAuthorization(): Boolean = runMiHealthAction {
+            startActivity(Intent(this@MainActivity, MiHealthActivity::class.java))
+        }
+
+        @JavascriptInterface
+        fun syncMiHealth(): Boolean = runMiHealthAction {
+            MiHealthBridge.get(this@MainActivity).sync()
+        }
+
+        @JavascriptInterface
+        fun disconnectMiHealth(): Boolean = runMiHealthAction {
+            MiHealthBridge.get(this@MainActivity).disconnect()
+        }
+
+        private fun runMiHealthAction(action: () -> Unit): Boolean {
+            if (!isTrustedShellPage() || isFinishing) return false
+            runOnUiThread {
+                if (isTrustedShellPage() && !isFinishing && !isDestroyed) action()
+            }
+            return true
+        }
 
         /** 本机支持哪些设备动作（含授权状态）。 */
         @JavascriptInterface

@@ -9,8 +9,9 @@ plugins {
 // 支持两种入口：
 // 1) workflow 把 SHELL_KEYSTORE_BASE64 解码后写入临时文件，并设置 SHELL_KEYSTORE_FILE；
 // 2) 本地/其它 CI 直接给 SHELL_KEYSTORE_BASE64，Gradle 自己解码到系统临时目录。
-def ksFile = System.getenv("SHELL_KEYSTORE_FILE")
-def ksBase64 = System.getenv("SHELL_KEYSTORE_BASE64")
+def miHealthTest = providers.gradleProperty("miHealthTest").orNull == "true"
+def ksFile = miHealthTest ? null : System.getenv("SHELL_KEYSTORE_FILE")
+def ksBase64 = miHealthTest ? null : System.getenv("SHELL_KEYSTORE_BASE64")
 if (!ksFile && ksBase64) {
     def signingDir = new File(System.getProperty("java.io.tmpdir"), "shell-signing")
     signingDir.mkdirs()
@@ -25,7 +26,11 @@ def signingConfigured = [ksFile, signingStorePassword, signingKeyAlias, signingK
 if (ksFile && !signingConfigured) {
     throw new GradleException("APK signing is partially configured: set SHELL_KEYSTORE_BASE64/SHELL_KEYSTORE_FILE, SHELL_KEYSTORE_PASSWORD, SHELL_KEY_ALIAS and SHELL_KEY_PASSWORD together.")
 }
-def siteUrl = (System.getenv("SHELL_SITE_URL") ?: "https://701810myyi.netlify.app").replaceAll('/+$', '')
+def defaultSiteUrl = miHealthTest ? "https://127.0.0.1:3443" : "https://701810myyi.netlify.app"
+def siteUrl = (System.getenv("SHELL_SITE_URL") ?: defaultSiteUrl).replaceAll('/+$', '')
+if (miHealthTest && !siteUrl.startsWith("https://")) {
+    throw new GradleException("The Xiaomi health test shell requires an HTTPS site URL.")
+}
 
 android {
     namespace 'app.floatphone.shell'
@@ -37,6 +42,11 @@ android {
 
     defaultConfig {
         applicationId "app.floatphone.shell"
+        manifestPlaceholders = [
+            shellLabel: miHealthTest ? "F 小米健康测试" : "@string/app_name",
+            shellScheme: miHealthTest ? "floatshell-mihealthtest" : "floatshell"
+        ]
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         minSdk 26
         targetSdk 34
         // versionCode 必须严格递增，否则 Android 拒绝覆盖安装（表现为「应用未安装」）。
@@ -65,8 +75,9 @@ android {
         // 1.0.32：外部浏览器跳转不再污染原生桥可信页面地址。
         // 1.0.33：分块保存核验总长度，完成后才发布下载文件。
         // 1.0.34：聊天工具箱与现实桥使用原生应用锁。
-        versionCode 33
-        versionName "1.0.34"
+        // 1.0.35：集成小米运动健康原生桥与已有站点兼容。
+        versionCode 34
+        versionName "1.0.35"
         buildConfigField "String", "SITE_URL", "\"${siteUrl}\""
     }
 
@@ -89,6 +100,7 @@ android {
             if (signingConfigured) signingConfig signingConfigs.release
         }
         debug {
+            if (miHealthTest) applicationIdSuffix ".mihealthtest"
             // 有固定签名时 debug 也用同一把钥匙。
             // CI 每次构建都是全新容器，自动生成的 debug 密钥每次都不同——
             // 签名一变就只能卸载重装，App 数据（WebView 沙盒里的聊天记录、
@@ -97,6 +109,8 @@ android {
             if (signingConfigured) signingConfig signingConfigs.release
         }
     }
+    if (miHealthTest) sourceSets.debug.res.srcDir("src/miHealthTest/res")
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -104,7 +118,17 @@ android {
     kotlinOptions { jvmTarget = '17' }
 }
 
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        if (miHealthTest) variant.enable = false
+    }
+}
+
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+    androidTestImplementation 'androidx.test:runner:1.5.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.activity:activity-ktx:1.9.0'

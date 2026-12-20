@@ -1,4 +1,5 @@
 "use client";
+import { parseMiHealthState } from "../mi-health";
 import { isCompatibilityFeatureEnabled } from "../device-compatibility";
 
 
@@ -36,6 +37,10 @@ type PerceptionBridgeLike = {
   refreshHealth?: () => void;
   getHealthDiagnostics?: () => string;
   openHealthSettings?: () => boolean;
+  readMiHealthState?: () => string;
+  openMiHealthAuthorization?: () => boolean;
+  syncMiHealth?: () => boolean;
+  disconnectMiHealth?: () => boolean;
 };
 
 function bridge(): PerceptionBridgeLike | null {
@@ -399,3 +404,16 @@ export function readNativeCapabilities(): NativePerceptionCapabilities {
 }
 
 export type { AppUsageEntry } from "./types";
+
+
+export function readMiHealthState() {
+  try {
+    const raw = bridge()?.readMiHealthState?.();
+    return typeof raw === "string" ? parseMiHealthState(raw) : null;
+  } catch { return null; }
+}
+
+export function runMiHealthAction(action: "openMiHealthAuthorization" | "syncMiHealth" | "disconnectMiHealth") {
+  try { return bridge()?.[action]?.() === true; }
+  catch { return false; }
+}

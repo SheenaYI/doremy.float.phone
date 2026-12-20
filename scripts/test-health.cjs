@@ -34,6 +34,7 @@ const calendar = load('lib/calendar-utils.ts');
 const periods = load('lib/menstrual-storage.ts', { './calendar-utils': calendar, './kv-db': kv });
 const living = load('lib/living-store.ts', { './living-modules': load('lib/living-modules.ts'), './calendar-utils': calendar, './kv-db': kv });
 let device = null;
+const xiaomiBridge = load('lib/mi-health.ts');
 const health = load('lib/health-store.ts', {
   './calendar-utils': calendar, './living-store': living, './menstrual-storage': periods,
   './perception/bridge': { hasHealthPermission: () => Boolean(device), readSleep: () => device },
@@ -79,6 +80,34 @@ async function main() {
   assert.equal(periods.loadMenstrualConfig().currentPeriodStartDate, null);
   assert.equal(periods.loadMenstrualRecords()[0].symptoms, '酸');
   console.log('PASS cross-midnight sleep, device/manual precedence, duplicate protection and shared period editing');
+
+  const ownerOnly = { ...snapshot(), records: [], settings: { ...snapshot().settings,
+    displayDeviceSource: 'xiaomi', grants: { tester: ['sleep', 'activity'] }, regularChat: { tester: true } } };
+  const xiaomiWorkout = { date, start: date + 'T06:30:00+08:00', minutes: 0 };
+  const miState = xiaomiBridge.parseMiHealthState(JSON.stringify({
+    phase: 'SYNCED', connected: true, busy: false, error: null, secret: 'fixture-must-not-cross',
+    snapshot: { schemaVersion: 1, source: 'xiaomi', date, syncedAt: now, steps: 0, extra: 'fixture-must-not-cross',
+      sleep: { date, start: prior + 'T23:00:00+08:00', end: date + 'T07:15:00+08:00', minutes: null },
+      workouts: [xiaomiWorkout, xiaomiWorkout, { ...xiaomiWorkout, date: prior }], workoutsTruncated: false },
+  }));
+  assert.equal(miState.snapshot.workouts.length, 1);
+  assert.equal(miState.snapshot.workouts[0].minutes, 0);
+  assert.equal(JSON.stringify(miState).includes('fixture-must-not-cross'), false);
+  assert.equal(health.ownerActivityTotals(ownerOnly, date, miState.snapshot).steps, 0);
+  assert.equal(health.ownerActivityTotals(ownerOnly, prior, miState.snapshot).steps, undefined);
+  assert.equal(health.ownerActivityTotals(ownerOnly, date, { ...miState.snapshot, steps: null }).steps, undefined);
+  const manualZero = { ...ownerOnly, records: [{ kind: 'activity', date, steps: 0 }] };
+  assert.equal(health.ownerActivityTotals(manualZero, date, { ...miState.snapshot, steps: 10 }).steps, 0);
+  assert.equal(health.ownerSleepOn(ownerOnly, date, device, miState.snapshot).minutes, undefined);
+  assert.equal(health.ownerSleepOn(ownerOnly, date, device, miState.snapshot).source, '小米运动健康');
+  assert.equal(health.ownerSleepOn(snapshot(), date, device, miState.snapshot).source, '手动记录');
+  assert.equal(health.ownerSleepOn(ownerOnly, date, device).source, 'Health Connect');
+  assert.equal(health.healthSnapshot(ownerOnly, 'tester').some(row => /小米|0 步/.test(row.value)), false);
+  assert.equal(xiaomiBridge.parseMiHealthState('{}'), null);
+  assert.equal(xiaomiBridge.parseMiHealthState(JSON.stringify({ ...miState, connected: false })).snapshot, null);
+  assert.equal(snapshot().records.length, 1);
+  console.log('PASS Xiaomi source dates, zero/missing values, precedence, deduplication and role isolation');
+
 
   const plan = { title: '下肢', date, exercises: [{ name: '深蹲', sets: 3, reps: '8-10' }] };
   assert.throws(() => health.validatePlan({ ...plan, exercises: [{ name: '深蹲', sets: 1, reps: '12-8' }] }));
